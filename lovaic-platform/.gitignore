@@ -33,3 +33,4 @@ backend/datasets/*/
 
 # OS
 .DS_Store
+backend/storage/agri/

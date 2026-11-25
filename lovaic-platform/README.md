@@ -24,6 +24,9 @@ lovaic-platform/
 - 🔎 **Lost & Found citizen portal** → post lost/found items, AI photo-search matches & notifies
 - 🗑️ Smart dustbins → overflow + placement suggestions
 - 📜 Scheme discovery → state + central welfare schemes
+- 🌾 **Fasal Rakshak** (Rajasthan agri) → leaf-photo crop disease/pest diagnosis for bajra,
+  mustard, guar & cumin, advice spoken in Marwari/Hindi, nearest KVK + dealer, farmer feedback
+  loop, and a state outbreak early-warning dashboard. Farmer app standalone at `/fasal`.
 
 **Enterprise — Vision Suite**
 - 🛒 Retail intelligence → footfall, dwell, staff attention, shelf stock-out/expiry

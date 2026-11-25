@@ -426,3 +426,129 @@ export async function yumCopilot(q: string): Promise<YumCopilotAnswer> {
   if (!res.ok) throw new Error("yum copilot failed");
   return res.json();
 }
+
+// --- Fasal Rakshak: crop disease & pest advisor ---------------------------
+
+export interface AgriCrop {
+  id: string;
+  hi: string;
+  mr: string;
+  en: string;
+  icon: string;
+  season: string;
+}
+export interface AgriDisease {
+  id: string;
+  type: "disease" | "pest";
+  hi: string;
+  en: string;
+  symptoms: string;
+  remedy: string[];
+  product: string;
+}
+export interface AgriLinkage {
+  kvk: { name: string; district: string; km: number }[];
+  dealers: { name: string; km: number; in_stock: boolean; product: string }[];
+  sample_directory: boolean;
+}
+export interface AgriDiagnosis {
+  id: string;
+  status: "diagnosed" | "healthy" | "retake";
+  crop: AgriCrop;
+  is_plant: boolean;
+  top: { id: string; hi: string; en: string; type: string; prob: number }[];
+  confidence: number;
+  severity: { level: "none" | "low" | "medium" | "high"; hi: string; pct: number };
+  engine: string;
+  latency_ms: number;
+  colour: Record<string, number>;
+  disease?: AgriDisease | null;
+  product_hi?: string;
+  advisory?: string;
+  low_confidence?: boolean;
+  message_hi?: string;
+  speech_hi?: string;
+  speech_mr?: string;
+  linkage?: AgriLinkage;
+}
+export interface AgriMeta {
+  crops: AgriCrop[];
+  diseases: { id: string; crop: string; type: string; hi: string; en: string }[];
+  districts: { id: string; hi: string }[];
+  engine: string;
+}
+export interface AgriAlert {
+  district: string;
+  district_hi: string;
+  disease: string;
+  disease_hi: string;
+  disease_en: string;
+  crop_hi: string;
+  reports_3d: number;
+  ratio: number;
+  severity: string;
+  action: string;
+}
+export interface AgriDashboard {
+  kpis: Kpi[];
+  alerts: AgriAlert[];
+  districts: { district: string; hi: string; lat: number; lon: number; reports: number; top: string; alert: boolean }[];
+  breakdown: Breakdown[];
+  trend: Series;
+  recent: {
+    id: string; ts: string; crop: string; crop_hi: string; label_hi: string; label_en: string;
+    conf: number; severity: string; district: string; feedback: string | null;
+  }[];
+  feedback_pool: number;
+  real_reports: number;
+  simulated: boolean;
+}
+
+export async function agriMeta(): Promise<AgriMeta> {
+  const res = await fetch(`${API_BASE}/api/agri/meta`);
+  if (!res.ok) throw new Error("agri meta failed");
+  return res.json();
+}
+
+export async function agriDiagnose(
+  file: File | Blob, crop: string, district: string, pos?: { lat: number; lon: number } | null
+): Promise<AgriDiagnosis> {
+  const fd = new FormData();
+  fd.append("file", file, "leaf.jpg");
+  fd.append("crop", crop);
+  fd.append("district", district);
+  if (pos) {
+    fd.append("lat", String(pos.lat));
+    fd.append("lon", String(pos.lon));
+  }
+  const res = await fetch(`${API_BASE}/api/agri/diagnose`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error(`Diagnosis failed (${res.status})`);
+  return res.json();
+}
+
+export async function agriFeedback(reportId: string, correct: boolean): Promise<void> {
+  const fd = new FormData();
+  fd.append("report_id", reportId);
+  fd.append("correct", String(correct));
+  await fetch(`${API_BASE}/api/agri/feedback`, { method: "POST", body: fd });
+}
+
+export async function agriAsk(q: string, crop?: string): Promise<{
+  crop: string; match: AgriDisease | null; answer_hi: string; speech_mr: string;
+}> {
+  const p = new URLSearchParams({ q });
+  if (crop) p.set("crop", crop);
+  const res = await fetch(`${API_BASE}/api/agri/ask?${p.toString()}`);
+  if (!res.ok) throw new Error("ask failed");
+  return res.json();
+}
+
+export async function agriDashboard(): Promise<AgriDashboard> {
+  const res = await fetch(`${API_BASE}/api/agri/dashboard`);
+  if (!res.ok) throw new Error("agri dashboard failed");
+  return res.json();
+}
+
+export function agriImageUrl(id: string): string {
+  return `${API_BASE}/api/agri/image/${id}`;
+}

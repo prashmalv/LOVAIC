@@ -9,6 +9,7 @@ const NAV: NavItem[] = [
   { href: "/gov/safety", label: "Safety & Security", icon: "🛡️", tag: "LIVE" },
   { href: "/gov/lostfound", label: "Lost & Found", icon: "🔎", tag: "AI" },
   { href: "/gov/dustbin", label: "Smart Dustbins", icon: "🗑️" },
+  { href: "/gov/agri", label: "Fasal Rakshak", icon: "🌾", tag: "AGRI" },
   { href: "/gov/schemes", label: "Scheme Discovery", icon: "📜" },
   { href: "/gov/platform", label: "Why LOVAIC", icon: "◆", tag: "TECH" },
 ];

@@ -23,6 +23,12 @@ RUN mkdir -p models \
         https://github.com/smahesh29/Gender-and-Age-Detection/raw/master/gender_net.caffemodel \
     || echo "gender model download skipped (feature will no-op)"
 
+# Fasal Rakshak crop-diagnosis vision model (~600 MB) baked into the image so a
+# fresh revision is ready instantly and does not depend on Hugging Face at boot.
+RUN python -c "from transformers import CLIPModel, CLIPProcessor; \
+m='openai/clip-vit-base-patch16'; CLIPProcessor.from_pretrained(m); CLIPModel.from_pretrained(m)" \
+    || echo "CLIP pre-download skipped (will download on first use)"
+
 COPY . .
 
 # Model weights (yolov8n.pt, yolov8n-oiv7.pt) download lazily on first request.

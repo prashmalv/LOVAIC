@@ -45,6 +45,11 @@ def _startup():
 
     make_sample.ensure()
 
+    # Fasal Rakshak: pre-load the crop-diagnosis vision model in the background.
+    if os.getenv("LOVAIC_AGRI_WARMUP", "1") != "0":
+        from app import agri
+        agri.warmup()
+
     # YouTube cookies (base64) → write to a file so yt-dlp can auth past the
     # datacenter bot-check. Provided via the YT_COOKIES_B64 secret on the host.
     b64 = os.getenv("YT_COOKIES_B64")
@@ -584,3 +589,53 @@ def yum_insights():
 def yum_copilot(q: str = ""):
     from app import yum
     return yum.copilot(q)
+
+
+# --- Fasal Rakshak: AI crop disease & pest advisor (Rajasthan) -------------
+@app.get("/api/agri/meta")
+def agri_meta():
+    from app import agri
+    return agri.meta()
+
+
+@app.post("/api/agri/diagnose")
+async def agri_diagnose(
+    file: UploadFile = File(...),
+    crop: str = Form("sarson"),
+    district: str = Form("Nagaur"),
+    lat: float | None = Form(None),
+    lon: float | None = Form(None),
+):
+    from app import agri
+    raw = await file.read()
+    return agri.diagnose(raw, crop, district, lat, lon)
+
+
+@app.post("/api/agri/feedback")
+def agri_feedback(report_id: str = Form(...), correct: bool = Form(...),
+                  correct_label: str | None = Form(None)):
+    from app import agri
+    return agri.feedback(report_id, correct, correct_label)
+
+
+@app.get("/api/agri/ask")
+def agri_ask(q: str = "", crop: str | None = None):
+    from app import agri
+    return agri.ask(q, crop)
+
+
+@app.get("/api/agri/dashboard")
+def agri_dashboard():
+    from app import agri
+    return agri.dashboard()
+
+
+@app.get("/api/agri/image/{report_id}")
+def agri_image(report_id: str):
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+    from app import agri
+    p = agri.image_path(report_id)
+    if not p:
+        raise HTTPException(404, "not found")
+    return FileResponse(p, media_type="image/jpeg")

@@ -4,3 +4,4 @@ __pycache__/
 storage/*.mp4
 storage/lostfound.json
 .pytest_cache/
+storage/agri/
