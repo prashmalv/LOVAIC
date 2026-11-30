@@ -29,6 +29,13 @@ RUN python -c "from transformers import CLIPModel, CLIPProcessor; \
 m='openai/clip-vit-base-patch16'; CLIPProcessor.from_pretrained(m); CLIPModel.from_pretrained(m)" \
     || echo "CLIP pre-download skipped (will download on first use)"
 
+# Silicosis screening chest X-ray models (BiomedCLIP ~800 MB + torchxrayvision
+# DenseNet ~30 MB) baked in for the same reason.
+RUN python -c "import open_clip, torchxrayvision as xrv; \
+open_clip.create_model_from_pretrained('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224'); \
+xrv.models.DenseNet(weights='densenet121-res224-all')" \
+    || echo "silicosis model pre-download skipped (will download on first use)"
+
 COPY . .
 
 # Model weights (yolov8n.pt, yolov8n-oiv7.pt) download lazily on first request.

@@ -9,6 +9,7 @@ const TILES = [
   { href: "/gov/lostfound", icon: "🔎", title: "Lost & Found", metric: "AI photo search", sub: "citizen portal" },
   { href: "/gov/dustbin", icon: "🗑️", title: "Smart Dustbins", metric: "2 overflowing", sub: "3 placement tips" },
   { href: "/gov/agri", icon: "🌾", title: "Fasal Rakshak", metric: "3 outbreak alerts", sub: "crop disease AI · Rajasthan" },
+  { href: "/gov/silicosis", icon: "🫁", title: "Silicosis Screening", metric: "X-ray AI + TB check", sub: "stone-mining workers" },
   { href: "/gov/schemes", icon: "📜", title: "Scheme Discovery", metric: "6 schemes", sub: "MP + Central" },
 ];
 
@@ -17,6 +18,7 @@ const ALERTS = [
   { sev: "high", txt: "Congestion building at Ring Rd × MG Rd — signal re-tuned", t: "6m ago", c: "#ff8a4c" },
   { sev: "moderate", txt: "Plastic hotspot flagged near Market Rd junction", t: "12m ago", c: "var(--amber)" },
   { sev: "high", txt: "Mustard Alternaria blight spike in Nagaur — farmer advisory issued", t: "9m ago", c: "#ff8a4c" },
+  { sev: "high", txt: "Dry stone cutting with no respirators at a Jodhpur quarry — Mines Dept notified", t: "15m ago", c: "#ff8a4c" },
   { sev: "info", txt: "Lost item matched: black backpack → owner notified", t: "24m ago", c: "var(--teal)" },
   { sev: "high", txt: "Queue > 15 at Hospital OPD — extra counter opened", t: "31m ago", c: "#ff8a4c" },
 ];

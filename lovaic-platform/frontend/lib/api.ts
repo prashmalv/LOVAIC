@@ -552,3 +552,105 @@ export async function agriDashboard(): Promise<AgriDashboard> {
 export function agriImageUrl(id: string): string {
   return `${API_BASE}/api/agri/image/${id}`;
 }
+
+// --- Silicosis Screening & Prevention ---------------------------------------
+
+export interface SilMethod {
+  id: string; icon: string; name: string; what: string; role: string; lovaic: string; status: string;
+}
+export interface SilSample {
+  id: string; file: string; kind: "xray" | "site"; title: string; note: string; credit: string;
+}
+export interface SilMeta {
+  methods: SilMethod[];
+  samples: SilSample[];
+  districts: string[];
+  occupations: { id: string; en: string; hi: string }[];
+  symptoms: { id: string; en: string }[];
+}
+export interface SilClinicalInput {
+  district: string; occupation: string; years: string; mask: string;
+  symptoms: string[]; fev1_fvc: string; fvc_pct: string;
+}
+export interface SilResult {
+  status: "ok" | "not_xray";
+  message?: string;
+  id: string;
+  is_cxr: number;
+  classes: { id: string; en: string; hi: string; prob: number }[];
+  silicosis_prob: number;
+  cxr_score: number;
+  band: { code: string; label: string; hi: string };
+  findings: { key: string; name: string; prob: number; flag: boolean }[];
+  zones: { zone: string; side: string; share: number }[];
+  upper_zone_predominant: boolean;
+  heatmap: string;
+  input: string;
+  clinical: {
+    occupation: string; years: number; mask: string; exposure: number; symptoms: string[]; symptom: number;
+    spirometry: { pattern: string; score: number; fev1_fvc: number | null; fvc_pct: number | null } | null;
+  };
+  risk: { score: number; key: string; label: string; hi: string; severity: string;
+    parts: { name: string; weight: number; score: number }[] };
+  tb_flag: boolean;
+  actions: { icon: string; t: string; hi: string }[];
+  engine: string;
+  latency_ms: number;
+  disclaimer: string;
+}
+export interface SilWorksite {
+  dust_index: number; dust_level: string; workers: number; without_respirator: number;
+  compliance: number | null; alerts: string[]; annotated: string; engine: string; latency_ms: number;
+}
+export interface SilDashboard {
+  kpis: Kpi[];
+  districts: { district: string; hi: string; lat: number; lon: number; screened: number; suspected: number;
+    rate: number; tb: number; board: number; mask_compliance: number; dust: number; hotspot: boolean }[];
+  trend: Series;
+  funnel: Breakdown[];
+  by_rate: Breakdown[];
+  sites: { name: string; district: string; dust: number; compliance: number; workers: number; alert: boolean }[];
+  recent: { id: string; ts: string; district: string; risk: number; category: string; severity: string;
+    band: string; top: string; tb_flag: boolean; occupation: string; years: number }[];
+  real_screenings: number;
+}
+
+export async function silMeta(): Promise<SilMeta> {
+  const res = await fetch(`${API_BASE}/api/silicosis/meta`);
+  if (!res.ok) throw new Error("silicosis meta failed");
+  return res.json();
+}
+
+export async function silXray(file: File | Blob, c: SilClinicalInput, sample?: string): Promise<SilResult> {
+  const fd = new FormData();
+  fd.append("file", file, "xray.jpg");
+  fd.append("district", c.district);
+  fd.append("occupation", c.occupation);
+  fd.append("years", c.years);
+  fd.append("mask", c.mask);
+  fd.append("symptoms", c.symptoms.join(","));
+  fd.append("fev1_fvc", c.fev1_fvc);
+  fd.append("fvc_pct", c.fvc_pct);
+  if (sample) fd.append("sample", sample);
+  const res = await fetch(`${API_BASE}/api/silicosis/xray`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error(`X-ray analysis failed (${res.status})`);
+  return res.json();
+}
+
+export async function silWorksite(file: File | Blob): Promise<SilWorksite> {
+  const fd = new FormData();
+  fd.append("file", file, "site.jpg");
+  const res = await fetch(`${API_BASE}/api/silicosis/worksite`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error(`Worksite analysis failed (${res.status})`);
+  return res.json();
+}
+
+export async function silDashboard(): Promise<SilDashboard> {
+  const res = await fetch(`${API_BASE}/api/silicosis/dashboard`);
+  if (!res.ok) throw new Error("silicosis dashboard failed");
+  return res.json();
+}
+
+export function silImageUrl(id: string): string {
+  return `${API_BASE}/api/silicosis/image/${id}`;
+}

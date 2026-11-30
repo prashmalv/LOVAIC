@@ -5,3 +5,4 @@ storage/*.mp4
 storage/lostfound.json
 .pytest_cache/
 storage/agri/
+storage/silicosis/

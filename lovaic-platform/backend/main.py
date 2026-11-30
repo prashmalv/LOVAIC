@@ -50,6 +50,11 @@ def _startup():
         from app import agri
         agri.warmup()
 
+    # Silicosis screening: pre-load the chest X-ray models (BiomedCLIP + DenseNet).
+    if os.getenv("LOVAIC_SILICOSIS_WARMUP", "1") != "0":
+        from app import silicosis
+        silicosis.warmup()
+
     # YouTube cookies (base64) → write to a file so yt-dlp can auth past the
     # datacenter bot-check. Provided via the YT_COOKIES_B64 secret on the host.
     b64 = os.getenv("YT_COOKIES_B64")
@@ -636,6 +641,67 @@ def agri_image(report_id: str):
     from fastapi.responses import FileResponse
     from app import agri
     p = agri.image_path(report_id)
+    if not p:
+        raise HTTPException(404, "not found")
+    return FileResponse(p, media_type="image/jpeg")
+
+
+# --- Silicosis Screening & Prevention (Rajasthan stone-mining workers) ------
+@app.get("/api/silicosis/meta")
+def silicosis_meta():
+    from app import silicosis
+    return silicosis.meta()
+
+
+@app.post("/api/silicosis/xray")
+async def silicosis_xray(
+    file: UploadFile = File(...),
+    district: str = Form("Jodhpur"),
+    occupation: str = Form("sandstone_mining"),
+    years: str = Form(""),
+    mask: str = Form("sometimes"),
+    symptoms: str = Form(""),
+    fev1_fvc: str = Form(""),
+    fvc_pct: str = Form(""),
+    sample: str | None = Form(None),
+):
+    from fastapi import HTTPException
+    from app import silicosis
+    raw = await file.read()
+    if len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(413, "image too large")
+    clinical = {"occupation": occupation, "years": years, "mask": mask,
+                "symptoms": [s for s in symptoms.split(",") if s],
+                "fev1_fvc": fev1_fvc, "fvc_pct": fvc_pct}
+    try:
+        return silicosis.analyze_xray(raw, clinical, district, sample)
+    except Exception as e:  # noqa: BLE001 — unreadable image etc.
+        raise HTTPException(400, f"could not analyse image: {e}")
+
+
+@app.post("/api/silicosis/worksite")
+async def silicosis_worksite(file: UploadFile = File(...)):
+    from fastapi import HTTPException
+    from app import silicosis
+    raw = await file.read()
+    try:
+        return silicosis.analyze_worksite(raw)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"could not analyse image: {e}")
+
+
+@app.get("/api/silicosis/dashboard")
+def silicosis_dashboard():
+    from app import silicosis
+    return silicosis.dashboard()
+
+
+@app.get("/api/silicosis/image/{rid}")
+def silicosis_image(rid: str):
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+    from app import silicosis
+    p = silicosis.image_path(rid)
     if not p:
         raise HTTPException(404, "not found")
     return FileResponse(p, media_type="image/jpeg")
