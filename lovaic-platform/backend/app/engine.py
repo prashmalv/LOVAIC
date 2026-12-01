@@ -107,22 +107,7 @@ def _nms(dets: list[Det], iou: float) -> list[Det]:
     for group in by.values():
         rects = [[d.bbox[0], d.bbox[1], d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]] for d in group]
         keep = cv2.dnn.NMSBoxes(rects, [d.conf for d in group], 0.0, iou)
-        kept = sorted((group[int(i)] for i in np.array(keep).reshape(-1)), key=lambda d: -d.conf)
-        # a weak box lying almost entirely inside a much stronger box of the same
-        # class is the same object detected twice (e.g. a person's torso)
-        final: list[Det] = []
-        for d in kept:
-            a = max(1e-6, (d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1]))
-            dup = False
-            for k in final:
-                ix = max(0.0, min(d.bbox[2], k.bbox[2]) - max(d.bbox[0], k.bbox[0]))
-                iy = max(0.0, min(d.bbox[3], k.bbox[3]) - max(d.bbox[1], k.bbox[1]))
-                if ix * iy / a >= 0.85 and d.conf < 0.75 * k.conf:
-                    dup = True
-                    break
-            if not dup:
-                final.append(d)
-        out += final
+        out += [group[int(i)] for i in np.array(keep).reshape(-1)]
     return sorted(out, key=lambda d: -d.conf)
 
 
