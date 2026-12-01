@@ -6,7 +6,6 @@ const TILES = [
   { href: "/gov/traffic", icon: "🚦", title: "Traffic Control", metric: "4 congested", sub: "26 signals auto-tuned" },
   { href: "/gov/safety", icon: "🛡️", title: "Safety & Security", metric: "37 alerts", sub: "214 feeds monitored" },
   { href: "/gov/dustbin", icon: "🗑️", title: "Smart Dustbins", metric: "2 overflowing", sub: "3 placement tips" },
-  { href: "/gov/agri", icon: "🌾", title: "Fasal Rakshak", metric: "3 outbreak alerts", sub: "crop disease AI · Rajasthan" },
   { href: "/gov/silicosis", icon: "🫁", title: "Silicosis Screening", metric: "X-ray AI + TB check", sub: "stone-mining workers" },
 ];
 
@@ -14,6 +13,7 @@ const TILES = [
 const CITIZEN = [
   { href: "/gov/queue", icon: "🧍", title: "Queue & Booking", metric: "18 min wait", sub: "384 appointments" },
   { href: "/gov/lostfound", icon: "🔎", title: "Lost & Found", metric: "AI photo search", sub: "citizen portal" },
+  { href: "/gov/agri", icon: "🌾", title: "CropDoctor AI", metric: "3 outbreak alerts", sub: "crop disease & pest advisor for farmers" },
 ];
 
 const ALERTS = [
@@ -87,7 +87,7 @@ export default function GovHome() {
       </div>
       <div>
         <div className="font-semibold mb-3">Citizen services</div>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-3 gap-4">
           {CITIZEN.map((t) => (
             <Link key={t.href} href={t.href} className="card card-hover p-5 flex items-center gap-4" style={{ textDecoration: "none" }}>
               <div className="text-3xl">{t.icon}</div>

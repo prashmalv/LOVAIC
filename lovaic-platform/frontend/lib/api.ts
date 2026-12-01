@@ -461,11 +461,13 @@ export interface AgriDisease {
   en: string;
   symptoms: string;
   remedy: string[];
+  symptoms_en?: string;
+  remedy_en?: string[];
   product: string;
 }
 export interface AgriLinkage {
-  kvk: { name: string; district: string; km: number }[];
-  dealers: { name: string; km: number; in_stock: boolean; product: string }[];
+  kvk: { name: string; name_en?: string; district: string; km: number }[];
+  dealers: { name: string; name_en?: string; km: number; in_stock: boolean; product: string; product_en?: string }[];
   sample_directory: boolean;
 }
 export interface AgriDiagnosis {
@@ -475,16 +477,20 @@ export interface AgriDiagnosis {
   is_plant: boolean;
   top: { id: string; hi: string; en: string; type: string; prob: number }[];
   confidence: number;
-  severity: { level: "none" | "low" | "medium" | "high"; hi: string; pct: number };
+  severity: { level: "none" | "low" | "medium" | "high"; hi: string; en?: string; pct: number };
   engine: string;
   latency_ms: number;
   colour: Record<string, number>;
   disease?: AgriDisease | null;
   product_hi?: string;
+  product_en?: string;
   advisory?: string;
+  advisory_en?: string;
   low_confidence?: boolean;
   message_hi?: string;
+  message_en?: string;
   speech_hi?: string;
+  speech_en?: string;
   speech_mr?: string;
   linkage?: AgriLinkage;
 }
@@ -551,7 +557,7 @@ export async function agriFeedback(reportId: string, correct: boolean): Promise<
 }
 
 export async function agriAsk(q: string, crop?: string): Promise<{
-  crop: string; match: AgriDisease | null; answer_hi: string; speech_mr: string;
+  crop: string; match: AgriDisease | null; answer_hi: string; answer_en?: string; speech_mr: string;
 }> {
   const p = new URLSearchParams({ q });
   if (crop) p.set("crop", crop);

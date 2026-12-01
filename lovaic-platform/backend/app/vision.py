@@ -32,7 +32,7 @@ from app.engine import Det, Result
 # fine-tuned weight (e.g. a plastic-waste or PPE model) via env var and the
 # whole product uses it, no other code change.
 #
-#   LOVAIC_MODEL_COCO    default "yolov8n.pt"       (person / vehicles / common objects)
+#   LOVAIC_MODEL_COCO    default "yolo11s.pt"       (person / vehicles / common objects)
 #   LOVAIC_MODEL_OIV7    default "yolov8n-oiv7.pt"  (Open Images V7: Plastic bag, Helmet, ...)
 #   LOVAIC_MODEL_CUSTOM  optional path to your own fine-tuned .pt (wins for its modes)
 # ---------------------------------------------------------------------------
@@ -41,11 +41,13 @@ import os
 _MODELS: dict[str, Any] = {}
 
 _MODEL_FILES = {
-    "coco": os.getenv("LOVAIC_MODEL_COCO", "yolov8n.pt"),
+    # YOLO11s: best of v8n / 11n / 26n / 11s / 26s on our crowd & Indian-traffic
+    # samples (more people and vehicles found, still ~50 ms on CPU).
+    "coco": os.getenv("LOVAIC_MODEL_COCO", "yolo11s.pt"),
     # Open Images V7 gives real waste/PPE vocabulary (Plastic bag, Tin can, Helmet…)
     "oiv7": os.getenv("LOVAIC_MODEL_OIV7", "yolov8n-oiv7.pt"),
     # Instance segmentation: pixel-level masks (not just boxes) — LOVAIC's edge.
-    "seg": os.getenv("LOVAIC_MODEL_SEG", "yolov8n-seg.pt"),
+    "seg": os.getenv("LOVAIC_MODEL_SEG", "yolo11s-seg.pt"),
     "custom": os.getenv("LOVAIC_MODEL_CUSTOM", ""),
 }
 

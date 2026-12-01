@@ -7,11 +7,11 @@ const NAV: NavItem[] = [
   { href: "/gov/traffic", label: "Traffic Control", icon: "🚦", tag: "LIVE" },
   { href: "/gov/safety", label: "Safety & Security", icon: "🛡️", tag: "LIVE" },
   { href: "/gov/dustbin", label: "Smart Dustbins", icon: "🗑️" },
-  { href: "/gov/agri", label: "Fasal Rakshak", icon: "🌾", tag: "AGRI" },
   { href: "/gov/silicosis", label: "Silicosis Screening", icon: "🫁", tag: "HEALTH" },
   { href: "/gov/platform", label: "Why LOVAIC", icon: "◆", tag: "TECH" },
   { href: "/gov/queue", label: "Queue & Booking", icon: "🧍", group: "Citizen services" },
   { href: "/gov/lostfound", label: "Lost & Found", icon: "🔎", tag: "AI", group: "Citizen services" },
+  { href: "/gov/agri", label: "CropDoctor AI", icon: "🌾", tag: "AGRI", group: "Citizen services" },
 ];
 
 export default function GovLayout({ children }: { children: React.ReactNode }) {

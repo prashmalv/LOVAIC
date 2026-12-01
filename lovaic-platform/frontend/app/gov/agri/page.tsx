@@ -5,9 +5,9 @@ export default function AgriPage() {
   return (
     <div className="flex flex-col gap-6">
       <SectionTitle
-        eyebrow="Agriculture · Rajasthan · फ़सल रक्षक"
-        title="Fasal Rakshak — Crop Disease & Pest AI"
-        desc="A voice-first crop-health advisor for smallholders (bajra, mustard, guar, cumin) — and a state early-warning dashboard built from every diagnosis."
+        eyebrow="Agriculture · Citizen service"
+        title="CropDoctor AI — Crop Disease & Pest Advisor"
+        desc="A voice-first crop-health advisor for smallholder farmers — photo diagnosis, treatment advice and nearest help — plus a state early-warning dashboard built from every diagnosis. Piloted on Rajasthan crops (pearl millet, mustard, cluster bean, cumin)."
       />
       <AgriShowcase />
     </div>

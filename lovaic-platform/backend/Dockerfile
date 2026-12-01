@@ -61,12 +61,16 @@ RUN python -c "from transformers import AutoImageProcessor, AutoModel; \
 m='facebook/dinov2-small'; AutoImageProcessor.from_pretrained(m); AutoModel.from_pretrained(m)" \
     || echo "DINOv2 pre-download skipped (will download on first use)"
 
+# Compatibility engine weights (YOLO11s + seg, YOLOv8n Open Images) baked in so the
+# switch is instant during a demo.
+RUN python -c "from ultralytics import YOLO; [YOLO(w) for w in ('yolo11s.pt', 'yolo11s-seg.pt', 'yolov8n-oiv7.pt')]" \
+    || echo "compatibility weights pre-download skipped (will download on first use)"
+
 COPY . .
 
 # LOVAIC Detect + Segment (verified ONNX from stage 1).
 COPY --from=engine-export /export/engine models/engine
 
-# YOLO backup weights (yolov8n*.pt) download lazily, only if a request asks for YOLO.
 EXPOSE 8000
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

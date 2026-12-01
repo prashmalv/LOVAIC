@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import FarmerApp from "@/components/agri/FarmerApp";
 
 export const metadata: Metadata = {
-  title: "फ़सल रक्षक — Fasal Rakshak",
-  description: "AI crop disease & pest advisor for Rajasthan farmers — photo diagnosis, advice in Hindi and Marwari.",
+  title: "CropDoctor AI — Crop Disease & Pest Advisor",
+  description: "AI crop disease & pest advisor for farmers — photo diagnosis, advice in English, Hindi and Marwari.",
 };
 
 export const viewport: Viewport = {

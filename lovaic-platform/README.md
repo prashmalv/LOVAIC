@@ -65,7 +65,7 @@ python3 -m venv venv            # already created if you ran setup
 ./venv/bin/uvicorn main:app --reload --port 8000
 ```
 
-The first `/api/detect` call downloads `yolov8n.pt` (~6 MB) and ResNet18 weights automatically.
+The first `/api/detect` call loads the LOVAIC Engine (ONNX, see below); compatibility-engine weights download on first use.
 
 ### 2. Frontend — port 3000
 
@@ -199,7 +199,7 @@ cached (`backend/app/vision.py`):
 
 | Family | Default weight | Used by | Recognises |
 |--------|----------------|---------|------------|
-| `coco` | `yolov8n.pt` | traffic, queue, safety, retail | person, car, bus, truck, bottle… |
+| `coco` | `yolo11s.pt` | traffic, queue, safety, retail | person, car, bus, truck, bottle… |
 | `oiv7` | `yolov8n-oiv7.pt` (Open Images V7) | **garbage/plastic**, **PPE** | Plastic bag, Tin can, Waste container, **Helmet**… |
 
 Counting is **word-boundary matcher-based**, so the same logic works across COCO, Open
@@ -207,7 +207,7 @@ Images and any custom vocabulary. Override any weight — or drop in your **own 
 model** — with env vars (no code change):
 
 ```bash
-export LOVAIC_MODEL_COCO=yolov8s.pt              # bigger/faster-accuracy COCO
+export LOVAIC_MODEL_COCO=yolo11m.pt              # bigger, more accurate COCO
 export LOVAIC_MODEL_OIV7=path/to/open-images.pt
 export LOVAIC_MODEL_CUSTOM=path/to/plastic-ppe-finetuned.pt   # wins for garbage & PPE modes
 ```

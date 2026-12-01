@@ -7,7 +7,7 @@ import AgriDashboard from "./AgriDashboard";
 const PIPELINE = [
   ["📷", "Capture", "Guided one-tap leaf photo, compressed on the phone for 2G/3G."],
   ["🧠", "Vision AI", "Plant check → crop-specific disease/pest classifier → severity from leaf colour analysis."],
-  ["🔊", "Voice advice", "Remedy spoken in Marwari or Hindi; voice questions answered by symptom."],
+  ["🔊", "Voice advice", "Remedy spoken in English, Hindi or Marwari; voice questions answered by symptom."],
   ["📍", "Linkage", "Nearest KVK + input dealers that stock the remedy."],
   ["🔁", "Feedback", "Farmer 👍/👎 + KVK expert review → retraining set."],
   ["🛰️", "State view", "Every diagnosis feeds district outbreak early-warning."],
@@ -23,7 +23,7 @@ export default function AgriShowcase() {
       <div className="flex gap-2 flex-wrap">
         {(
           [
-            ["app", "📱 Farmer app (किसान)"],
+            ["app", "📱 Farmer app"],
             ["state", "🛰️ State Agri Command"],
           ] as const
         ).map(([id, label]) => (

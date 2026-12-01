@@ -52,6 +52,8 @@ CROPS: dict[str, dict[str, Any]] = {
     "jeera": {"hi": "जीरा", "mr": "जीरो", "en": "Cumin", "icon": "🌿", "season": "rabi"},
 }
 
+from app import agri_en as _en  # noqa: E402  (English advisory content)
+
 DISEASES: list[dict[str, Any]] = [
     # ---------------- Bajra (pearl millet) ----------------
     {
@@ -370,6 +372,8 @@ DISTRICTS: dict[str, dict[str, Any]] = {
 
 # Demo input-dealer directory (sample entries — replaced by the state dealer registry).
 _DEALER_NAMES = ["श्री बालाजी कृषि सेवा", "किसान कृषि केंद्र", "मरुधर खाद-बीज भंडार", "ग्राम सेवा कृषि सदन"]
+_DEALER_EN = {"श्री बालाजी कृषि सेवा": "Shri Balaji Krishi Seva", "किसान कृषि केंद्र": "Kisan Krishi Kendra",
+              "मरुधर खाद-बीज भंडार": "Marudhar Seeds & Fertilisers", "ग्राम सेवा कृषि सदन": "Gram Seva Krishi Sadan"}
 
 DISEASE_BY_ID = {d["id"]: d for d in DISEASES}
 
@@ -456,12 +460,12 @@ def _severity(stats: dict[str, float], healthy: bool) -> dict[str, Any]:
     affected = stats["yellow"] + stats["brown"] + stats["white"]
     pct = round(min(affected, 1.0) * 100)
     if healthy:
-        return {"level": "none", "hi": "स्वस्थ", "pct": pct}
+        return {"level": "none", "hi": "स्वस्थ", "en": "Healthy", "pct": pct}
     if pct < 12:
-        return {"level": "low", "hi": "कम", "pct": pct}
+        return {"level": "low", "hi": "कम", "en": "Low", "pct": pct}
     if pct < 30:
-        return {"level": "medium", "hi": "मध्यम", "pct": pct}
-    return {"level": "high", "hi": "ज़्यादा", "pct": pct}
+        return {"level": "medium", "hi": "मध्यम", "en": "Medium", "pct": pct}
+    return {"level": "high", "hi": "ज़्यादा", "en": "High", "pct": pct}
 
 
 def _heuristic(crop: str, stats: dict[str, float]) -> list[tuple[str, float]]:
@@ -523,7 +527,7 @@ def linkage(district: str, lat: float | None, lon: float | None, product: str | 
     if lat is None or lon is None:
         lat, lon = home["lat"] + 0.06, home["lon"] + 0.05  # farmer village a few km from HQ
     kvks = sorted(
-        ({"name": f"कृषि विज्ञान केंद्र, {d['hi']}", "district": k,
+        ({"name": f"कृषि विज्ञान केंद्र, {d['hi']}", "name_en": f"Krishi Vigyan Kendra, {k}", "district": k,
           "km": round(_km(lat, lon, d["lat"], d["lon"]), 1)} for k, d in DISTRICTS.items()),
         key=lambda x: x["km"],
     )[:2]
@@ -532,8 +536,9 @@ def linkage(district: str, lat: float | None, lon: float | None, product: str | 
     for i, name in enumerate(rnd.sample(_DEALER_NAMES, 3)):
         stocks = product is not None and (i == 0 or rnd.random() > 0.5)
         dealers.append({
-            "name": name, "km": round(1.5 + i * 2.1 + rnd.random() * 1.5, 1),
+            "name": name, "name_en": _DEALER_EN.get(name, name), "km": round(1.5 + i * 2.1 + rnd.random() * 1.5, 1),
             "in_stock": stocks, "product": PRODUCTS.get(product or "", ""),
+            "product_en": _en.PRODUCTS_EN.get(product or "", ""),
         })
     return {"kvk": kvks, "dealers": dealers, "sample_directory": True}
 
@@ -546,6 +551,16 @@ def _label_info(label: str) -> dict:
         return {"id": label, "hi": "स्वस्थ फ़सल", "en": "Healthy", "type": "healthy"}
     d = DISEASE_BY_ID[label]
     return {"id": label, "hi": d["hi"], "en": d["en"], "type": d["type"]}
+
+
+def _disease_payload(d: dict) -> dict:
+    from app.agri_en import DISEASE_EN
+
+    en = DISEASE_EN.get(d["id"], {})
+    out = {k: d[k] for k in ("id", "type", "hi", "en", "symptoms", "remedy", "product")}
+    out["symptoms_en"] = en.get("symptoms", "")
+    out["remedy_en"] = en.get("remedy", [])
+    return out
 
 
 def diagnose(image_bytes: bytes, crop: str, district: str = "Nagaur",
@@ -596,6 +611,7 @@ def diagnose(image_bytes: bytes, crop: str, district: str = "Nagaur",
     if not is_plant:
         result.update(
             status="retake",
+            message_en=_en.MSG_RETAKE,
             message_hi="फोटो में फ़सल की पत्ती साफ़ नहीं दिख रही। कृपया रोगी पत्ती को पास से, रोशनी में दोबारा खींचें।",
             speech_mr="फोटू में पत्ती साफ कोनी दीखै। रोगी पत्ती नै नजीक सूं, उजाळै में फेर खींचो।",
         )
@@ -606,6 +622,8 @@ def diagnose(image_bytes: bytes, crop: str, district: str = "Nagaur",
             status="healthy",
             disease=None,
             message_hi=f"आपकी {CROPS[crop]['hi']} की फ़सल स्वस्थ दिख रही है। नियमित निगरानी करते रहें।",
+            message_en=f"Your {CROPS[crop]['en'].lower()} crop looks healthy. Keep monitoring regularly.",
+            speech_en=f"Your {CROPS[crop]['en'].lower()} crop looks healthy. Keep monitoring regularly.",
             speech_mr=f"थारी {CROPS[crop]['mr']} री फसल चोखी दीखै है। ध्यान राखता रहो।",
             linkage=linkage(district, lat, lon, None),
         )
@@ -615,15 +633,20 @@ def diagnose(image_bytes: bytes, crop: str, district: str = "Nagaur",
         result.update(
             status="diagnosed",
             low_confidence=low_conf,
-            disease={k: d[k] for k in ("id", "type", "hi", "en", "symptoms", "remedy", "product")},
+            disease=_disease_payload(d),
             product_hi=PRODUCTS.get(d["product"]),
+            product_en=_en.PRODUCTS_EN.get(d["product"]),
             advisory=LABEL_ADVISORY,
+            advisory_en=_en.ADVISORY_EN,
+            speech_en=f"Your {CROPS[crop]['en'].lower()} crop likely has {d['en'].lower()}. "
+                      + " ".join(_en.DISEASE_EN.get(d["id"], {}).get("remedy", [])[:2]),
             speech_hi=f"आपकी {CROPS[crop]['hi']} में {d['hi']} की संभावना है। " + " ".join(d["remedy"][:2]),
             speech_mr=d["mr"],
             linkage=linkage(district, lat, lon, d["product"]),
         )
         if low_conf:
             result["message_hi"] = "पहचान पक्की नहीं है — KVK विशेषज्ञ से पुष्टि करवाएँ।"
+            result["message_en"] = _en.MSG_LOW_CONF
 
     # Persist the report (image + metadata) for the state dashboard & retraining.
     try:
@@ -681,11 +704,12 @@ def ask(question: str, crop: str | None = None) -> dict:
     q = question.lower()
     if not crop or crop not in CROPS:
         crop = next((c for c, ws in _CROP_WORDS.items() if any(w in q for w in ws)), "sarson")
-    sig_scores = {s: sum(1 for w in ws if w in q) for s, ws in _SYMPTOM_WORDS.items()}
+    sig_scores = {s: sum(1 for w in ws + _en.SYMPTOM_WORDS_EN.get(s, []) if w in q) for s, ws in _SYMPTOM_WORDS.items()}
     best_sig = max(sig_scores, key=lambda k: sig_scores[k])
     if sig_scores[best_sig] == 0:
         return {
             "crop": crop, "match": None,
+            "answer_en": _en.ASK_UNCLEAR,
             "answer_hi": "कृपया बताएँ पत्ती पर क्या दिख रहा है — धब्बे, सफ़ेद पाउडर, पीलापन, कीड़े या पौधा मुरझा रहा है? या पत्ती की फोटो खींचें।",
             "speech_mr": "पत्ती पर कांई दीखै — धब्बा, सफेद पाउडर, पीळापण, कीड़ा या पौधो मुरझावै? या पत्ती री फोटू खींचो।",
         }
@@ -694,9 +718,12 @@ def ask(question: str, crop: str | None = None) -> dict:
         cands = [d for d in DISEASES if d["crop"] == crop]
     # Break ties between same-signature diseases by overlap with their symptom text.
     words = [w for w in q.split() if len(w) > 2]
-    d = max(cands, key=lambda c: sum(w in (c["symptoms"] + c["hi"]).lower() for w in words))
+    d = max(cands, key=lambda c: sum(w in (c["symptoms"] + c["hi"] + _en.DISEASE_EN.get(c["id"], {}).get("symptoms", "")
+                                         + c["en"]).lower() for w in words))
     return {
-        "crop": crop, "match": {k: d[k] for k in ("id", "type", "hi", "en", "symptoms", "remedy", "product")},
+        "crop": crop, "match": _disease_payload(d),
+        "answer_en": f"From the symptoms, your {CROPS[crop]['en'].lower()} likely has {d['en'].lower()}. "
+                     "Take a photo of the leaf to confirm.",
         "answer_hi": f"लक्षणों से {CROPS[crop]['hi']} में {d['hi']} लगता है। पक्का करने के लिए पत्ती की फोटो खींचें।",
         "speech_mr": d["mr"] + " पक्को करण सारू पत्ती री फोटू खींचो।",
     }
@@ -773,7 +800,7 @@ def dashboard() -> dict:
                     "reports_3d": recent, "ratio": round(ratio, 1),
                     "severity": "critical" if ratio >= 3 else "high",
                     "action": f"Issue SMS/IVR advisory to {CROPS[d['crop']]['en'].lower()} farmers in {dist}; "
-                              f"alert KVK {dist} and pre-position {PRODUCTS[d['product']]} with dealers.",
+                              f"alert KVK {dist} and pre-position {_en.PRODUCTS_EN.get(d['product'], d['product'])} with dealers.",
                 })
     alerts.sort(key=lambda a: -a["ratio"])
 
