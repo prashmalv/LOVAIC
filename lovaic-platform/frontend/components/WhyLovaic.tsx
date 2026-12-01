@@ -17,7 +17,7 @@ const DIFFERENTIATORS = [
   {
     icon: "🧠",
     title: "Proprietary RLAI engine",
-    desc: "A multi-model orchestration stack with domain reasoning tuned per vertical — not a single off-the-shelf model bolted onto a UI.",
+    desc: "LOVAIC Detect, Segment, Ground and SLM orchestrated with domain reasoning per vertical — on licence-clean (Apache / BSD) foundations, not a single off-the-shelf model bolted onto a UI.",
   },
   {
     icon: "🎯",

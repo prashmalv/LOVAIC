@@ -1,4 +1,6 @@
 import LiveDetect from "@/components/LiveDetect";
+import GroundPanel from "@/components/engine/GroundPanel";
+import { GROUND_SAMPLES as GS } from "@/components/engine/samples";
 import ModuleDashboard from "@/components/ModuleDashboard";
 import { SectionTitle } from "@/components/ui";
 
@@ -16,6 +18,17 @@ export default function SafetyPage() {
         mode="safety"
         accent={TEAL}
         hint="Try a crowd frame — market, station, event or gathering."
+        samples={[GS.crowd, GS.street, GS.store]}
+      />
+      <GroundPanel
+        accent={TEAL}
+        title="Search a scene for anything — bags, signs, vehicles"
+        presets={[
+          { label: "🎒 Bags & luggage", prompts: ["backpack", "handbag", "suitcase"] },
+          { label: "🚌 Street objects", prompts: ["bus", "traffic sign", "bollard"] },
+          { label: "🪣 Carried items", prompts: ["bucket", "backpack", "person"] },
+        ]}
+        samples={[GS.crowd, GS.street, GS.store]}
       />
       <div>
         <div className="font-semibold text-lg mb-4">Security analytics</div>

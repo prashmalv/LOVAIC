@@ -6,3 +6,4 @@ storage/lostfound.json
 .pytest_cache/
 storage/agri/
 storage/silicosis/
+models/engine/

@@ -134,7 +134,65 @@ heavier `yolov8s/m` weights, or process every Nth frame.
 
 ---
 
-## Swappable detection models (plug-in engine)
+## LOVAIC Engine (default) and the compatibility engine
+
+Every module runs on the **LOVAIC Engine** — licence-clean open models we package,
+tune and orchestrate (`backend/app/engine.py`):
+
+| Model | Built on | Licence | Job |
+|-------|----------|---------|-----|
+| **LOVAIC Detect** | D-FINE-N, run on ONNX Runtime | Apache-2.0 | Real-time detection, 80 classes (people, vehicles, crowd, queue, traffic) |
+| **LOVAIC Segment** | LRASPP-MobileNetV3 + Detect boxes, ONNX | BSD-3 | Pixel masks → precise privacy blur |
+| **LOVAIC Ground** | OmDet-Turbo | Apache-2.0 | Open-vocabulary: detect anything typed ("helmet, plastic bag") — PPE + garbage modes, `/api/ground` |
+| **LOVAIC SLM** | SmolVLM | Apache-2.0 | Scene reasoning / Q&A |
+
+**Accuracy safeguards** (`engine.ground_pipeline`) wrap every open-vocabulary request:
+1. Known objects (the 80 COCO names — person, cow, bus…) go to LOVAIC Detect, which tells
+   people from animals; only the rest goes to Ground.
+2. Helmets / masks / vests count only when they sit on a detected person (head or torso
+   region), at most one per person.
+3. Plastic & litter: whole-image litter-scene check (CLIP); on a confirmed litter scene the
+   lower half is also searched in tiles (more small items); elsewhere only very sure items.
+4. A CLIP second opinion per box against look-alikes (hard hat vs cap/hair, plastic bag vs
+   cloth/rocks/dust).
+
+Traffic snapshots re-label vehicles for Indian roads (auto-rickshaw, taxi). Asking
+`/api/detect` for `classes` outside the 80 COCO names routes to LOVAIC Ground. Lost & Found
+matching uses DINOv2-small embeddings (instance-level: the *same* bag, not just *a* bag).
+
+**Compatibility engine.** Ultralytics YOLOv8 (AGPL-3.0) is kept only for clients who ask for
+it, shown in the UI as "Compatibility engine": send `engine=compat` on `/api/detect` or
+`/api/stream`, pick it on the *Why LOVAIC* page (remembered per browser), or run the server
+with `LOVAIC_ENGINE=yolo`. If a LOVAIC model
+fails to load, the request falls back to YOLO instead of failing. `/api/compare` runs one
+frame through both engines.
+
+The Detect/Segment ONNX files are built and verified against PyTorch by
+`backend/tools/export_engine.py` (the Docker build does this in a separate stage). For local
+dev, run it once in an environment with `transformers==4.57.6 onnx onnxruntime torch torchvision`:
+
+```bash
+python backend/tools/export_engine.py backend/models/engine
+```
+
+Env: `LOVAIC_ENGINE` (lovaic|yolo), `LOVAIC_THREADS` (ONNX CPU threads), `LOVAIC_GROUND_WARMUP=0`
+to load Ground lazily, `LOVAIC_ENGINE_DIR` (ONNX location).
+
+## Console sign-in
+
+The portals need an email + password, checked by the backend (`backend/app/auth.py`, salted
+PBKDF2 hashes, HMAC-signed 12 h tokens, rate-limited). A shared partner account is built in;
+add more (e.g. an admin) without code changes:
+
+```bash
+python backend/tools/hash_password.py you@company.com "Your Name" admin   # prompts for password
+LOVAIC_ACCOUNTS='<printed JSON>' ./deploy/azure/deploy-azure.sh            # stored as a Container App secret
+```
+
+`LOVAIC_AUTH_SECRET` keeps tokens valid across restarts (the deploy script creates it once).
+The sign-in gates the web console; the detection API itself stays open for the demo.
+
+## Swappable compatibility-engine models
 
 The engine is model-agnostic — each vertical picks the best backbone, loaded lazily and
 cached (`backend/app/vision.py`):
@@ -178,7 +236,7 @@ YOLO-exportable datasets to start from.
 ---
 
 ## Demo tips
-- Upload a **street / riverbank** photo in *Waste* (real Open-Images plastic/waste classes).
+- *Waste* → click the **Garbage heap** sample (LOVAIC Ground + litter-scene check), then type your own items in *Find any waste type*.
 - Upload a **traffic junction** photo in *Traffic*, a **crowd** photo in *Safety*.
 - In *Lost & Found*: post a "found" item photo, then post a similar "lost" photo — watch AI match them.
 - In *Manufacturing*: use the **Live camera** on people — it reports **PPE (helmet) compliance %**.
@@ -187,6 +245,6 @@ YOLO-exportable datasets to start from.
 
 ## Notes
 - Detection is real; the time-series dashboards are deterministic simulated data (by design).
-- Vocabulary depends on the loaded model — see **Swappable detection models** above. For the
-  most accurate plastic/PPE, fine-tune a model and set `LOVAIC_MODEL_CUSTOM`.
-- Auth is demo-only (portal selection stored client-side). Add real SSO for production.
+- LOVAIC Ground is zero-shot: great for day-one demos, but production accuracy for a fixed
+  vocabulary comes from fine-tuning on the client's own footage.
+- Console sign-in is email + password (see *Console sign-in*); add SSO and API-level auth for production.

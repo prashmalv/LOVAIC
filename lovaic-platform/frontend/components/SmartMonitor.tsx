@@ -130,7 +130,7 @@ export default function SmartMonitor({ mode, accent = "#8b83ff" }: { mode: Detec
 
   return (
     <div className="grid lg:grid-cols-2 gap-5">
-      {/* left: live YOLO feed + controls */}
+      {/* left: live LOVAIC Detect feed + controls */}
       <div className="flex flex-col gap-4">
         <div className="card p-4">
           <div className="flex gap-2 mb-3 flex-wrap">
@@ -166,7 +166,7 @@ export default function SmartMonitor({ mode, accent = "#8b83ff" }: { mode: Detec
             ) : (
               <div className="text-center py-12" style={{ color: "var(--text-dim)" }}>
                 <div className="text-4xl mb-2">⚡</div>
-                <div className="text-sm">Start a feed — YOLO detects, LOVAIC SLM reasons</div>
+                <div className="text-sm">Start a feed — LOVAIC Detect watches, LOVAIC SLM reasons</div>
               </div>
             )}
           </div>
@@ -206,14 +206,14 @@ export default function SmartMonitor({ mode, accent = "#8b83ff" }: { mode: Detec
           {analyzing && <span className="pill" style={{ color: accent }}>reasoning…</span>}
         </div>
         <div className="flex flex-wrap gap-1.5 mb-3">
-          {["YOLO detects", "SLM reasons", "🔒 sovereign"].map((t) => (
+          {["LOVAIC Detect", "SLM reasons", "🔒 sovereign"].map((t) => (
             <span key={t} className="pill" style={{ fontSize: 10, color: accent, borderColor: accent }}>{t}</span>
           ))}
         </div>
 
         {alerts.length === 0 && !analyzing && (
           <div className="text-sm" style={{ color: "var(--text-faint)" }}>
-            YOLO watches every frame; when it detects a condition (crowd risk, no-helmet, waste…),
+            LOVAIC Detect watches every frame; when it detects a condition (crowd risk, no-helmet, waste…),
             LOVAIC SLM analyzes that frame and posts a natural-language alert here. Or hit
             <b> Analyze now</b> any time.
           </div>

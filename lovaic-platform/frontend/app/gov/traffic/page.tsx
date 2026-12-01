@@ -16,7 +16,16 @@ export default function TrafficPage() {
         mode="traffic"
         accent={TEAL}
         hint="Try a road / junction frame with cars, buses, bikes."
+        samples={[
+          { label: "Kolkata junction jam", url: "/traffic/kolkata-junction-jam.jpg" },
+          { label: "Buses & taxis", url: "/traffic/kolkata-buses-taxis.jpg" },
+          { label: "Delhi arterial road", url: "/traffic/delhi-mathura-road.jpg" },
+          { label: "Autos at Pune square", url: "/traffic/pune-autos.jpg" },
+        ]}
       />
+      <div className="text-[11px] -mt-5" style={{ color: "var(--text-faint)" }}>
+        Sample frames: Wikimedia Commons — Biswarup Ganguly (CC BY 3.0), Arne Hückelheim (CC BY-SA 3.0), Amityadav8 (public domain).
+      </div>
       <div>
         <div className="font-semibold text-lg mb-4">Traffic analytics</div>
         <ModuleDashboard

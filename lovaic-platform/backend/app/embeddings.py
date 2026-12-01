@@ -1,50 +1,57 @@
 """
-Lightweight image embeddings for the Lost & Found visual search.
+Image embeddings for the Lost & Found visual search ("LOVAIC Match").
 
-We reuse a pretrained ResNet18 (ships with torchvision, already a transitive
-dependency of ultralytics) as a 512-d feature extractor and match with cosine
-similarity. This gives a genuine "search by photo" experience without training
-anything custom.
+DINOv2-small (Meta, Apache-2.0, ~85 MB) — a self-supervised backbone whose
+features capture the *specific* object (texture, stitching, logo, wear), not
+just its category. On our sample pairs it ranks the same backpack / wallet
+photographed from another side above look-alike bags and wallets, where an
+ImageNet ResNet or CLIP could not tell them apart.
 """
 from __future__ import annotations
 
 import io
+import threading
 
 import numpy as np
 from PIL import Image
 
-_MODEL = None
-_PREPROCESS = None
+REPO = "facebook/dinov2-small"
+DIM = 384
+
+_M: dict = {}
+_LOCK = threading.Lock()
 
 
 def _load():
-    global _MODEL, _PREPROCESS
-    if _MODEL is None:
-        import torch
-        import torchvision.transforms as T
-        from torchvision.models import ResNet18_Weights, resnet18
+    if not _M:
+        with _LOCK:
+            if not _M:
+                from transformers import AutoImageProcessor, AutoModel
 
-        weights = ResNet18_Weights.DEFAULT
-        net = resnet18(weights=weights)
-        net.fc = torch.nn.Identity()  # drop classifier -> 512-d embedding
-        net.eval()
-        _MODEL = net
-        _PREPROCESS = weights.transforms()
-    return _MODEL, _PREPROCESS
+                _M["proc"] = AutoImageProcessor.from_pretrained(REPO)
+                _M["model"] = AutoModel.from_pretrained(REPO).eval()
+    return _M["proc"], _M["model"]
 
 
 def embed(raw: bytes) -> list[float]:
     import torch
 
-    net, preprocess = _load()
+    proc, model = _load()
     img = Image.open(io.BytesIO(raw)).convert("RGB")
-    tensor = preprocess(img).unsqueeze(0)
     with torch.no_grad():
-        feat = net(tensor).squeeze(0).numpy()
+        feat = model(**proc(images=img, return_tensors="pt")).pooler_output[0].numpy()
     norm = np.linalg.norm(feat) + 1e-8
     return (feat / norm).astype("float32").tolist()
 
 
 def cosine(a: list[float], b: list[float]) -> float:
     va, vb = np.asarray(a, dtype="float32"), np.asarray(b, dtype="float32")
+    if va.shape != vb.shape:
+        return 0.0
     return float(np.dot(va, vb))  # already L2-normalized
+
+
+def match_pct(cos: float) -> float:
+    """Cosine → 0-1 'match' for display. DINOv2 cosines for the same object
+    seen from another side sit ~0.5-0.8; unrelated objects ~0-0.3."""
+    return float(min(1.0, max(0.0, (cos - 0.15) / 0.65)))

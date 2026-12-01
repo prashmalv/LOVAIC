@@ -3,7 +3,7 @@ export const API_BASE =
 
 export type Portal = "gov" | "enterprise";
 
-// Detection "modes" understood by the backend YOLOv8 engine.
+// Detection "modes" understood by the backend LOVAIC Engine (YOLO kept as backup).
 export type DetectMode =
   | "general"
   | "garbage"

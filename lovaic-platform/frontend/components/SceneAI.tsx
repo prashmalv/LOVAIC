@@ -149,7 +149,7 @@ export default function SceneAI({ mode, accent = "#8b83ff" }: { mode: DetectMode
         {!loading && !result && (
           <div className="text-sm" style={{ color: "var(--text-faint)" }}>
             LOVAIC SLM reads the frame and answers in natural language — crowd behaviour, hazards,
-            PPE, litter, signage/plate text (OCR) or any question you type. Complements the YOLO
+            PPE, litter, signage/plate text (OCR) or any question you type. Complements the LOVAIC Detect
             detection engine with open-ended reasoning.
           </div>
         )}

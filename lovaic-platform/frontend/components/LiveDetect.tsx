@@ -40,6 +40,7 @@ export default function LiveDetect({
   const [privacy, setPrivacy] = useState(false);
   const [gender, setGender] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const reqId = useRef(0); // only the latest frame may update the result
 
   const run = useCallback(
     async (file: File) => {
@@ -47,15 +48,15 @@ export default function LiveDetect({
       setResult(null);
       setPreview(URL.createObjectURL(file));
       setLoading(true);
+      const id = ++reqId.current;
       try {
         const r = await detect(file, mode, { seg, privacy, gender });
-        setResult(r);
-      } catch (e) {
-        setError(
-          "Could not reach the vision engine. Make sure the backend is running on port 8000."
-        );
+        if (id === reqId.current) setResult(r);
+      } catch {
+        if (id === reqId.current)
+          setError("Could not reach the vision engine. Make sure the backend is running on port 8000.");
       } finally {
-        setLoading(false);
+        if (id === reqId.current) setLoading(false);
       }
     },
     [mode, seg, privacy, gender]

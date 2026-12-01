@@ -8,7 +8,6 @@ const CAPABILITIES = [
   { icon: "🛡️", title: "Safety & Security", desc: "Crowd-density, anomaly and restricted-zone alerts across CCTV feeds.", tag: "Gov" },
   { icon: "🔎", title: "Lost & Found Portal", desc: "Citizens post lost/found items; AI photo-search reunites them automatically.", tag: "Gov" },
   { icon: "🗑️", title: "Smart Dustbins", desc: "Overflow detection and optimal bin-placement suggestions per locality.", tag: "Gov" },
-  { icon: "📜", title: "Scheme Discovery", desc: "Surface state-specific food, economic & business welfare schemes to citizens.", tag: "Gov" },
   { icon: "🛒", title: "Retail Intelligence", desc: "Dwell time, footfall, staff attentiveness and shelf stock-out / expiry alerts.", tag: "Enterprise" },
   { icon: "🏦", title: "BFSI Monitoring", desc: "Branch footfall, queue SLA, and security compliance for banks & insurers.", tag: "Enterprise" },
   { icon: "🏭", title: "Manufacturing", desc: "PPE compliance, zone safety and line-side anomaly detection.", tag: "Enterprise" },
@@ -72,7 +71,7 @@ export default function Landing() {
           accent="#23d0c5"
           badge="GOVERNMENT"
           title="AI Intel City"
-          desc="A civic command center — waste, traffic, safety, queues, lost & found, dustbins and welfare schemes in one screen."
+          desc="A civic command center — waste, traffic, safety, dustbins, agriculture and health — plus citizen queue and lost & found services — in one screen."
           points={["Garbage & waste management", "Traffic & queue control", "Safety + Lost & Found", "Scheme discovery"]}
           href="/login"
         />

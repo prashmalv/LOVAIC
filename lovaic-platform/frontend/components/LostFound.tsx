@@ -12,6 +12,47 @@ const CATEGORIES = ["Bag / Luggage", "Electronics", "Documents", "Wallet / Purse
 
 type Tab = "report" | "search";
 
+// Demo photos of items a citizen LOST. The registry ships with FOUND items
+// handed in at city counters, so each sample shows a real AI match.
+const LOST_SAMPLES = [
+  {
+    label: "🎒 Lost grey backpack",
+    url: "/lostfound/lost-backpack.jpg",
+    title: "Grey Quechua backpack, orange straps",
+    category: "Bag / Luggage",
+    location: "Left on a city bus",
+  },
+  {
+    label: "👛 Lost black wallet",
+    url: "/lostfound/lost-wallet.jpg",
+    title: "Black leather wallet with cards",
+    category: "Wallet / Purse",
+    location: "Near railway station",
+  },
+];
+
+async function sampleFile(url: string): Promise<File> {
+  const b = await (await fetch(url)).blob();
+  return new File([b], url.split("/").pop() || "sample.jpg", { type: b.type || "image/jpeg" });
+}
+
+function SampleChips({ onPick }: { onPick: (s: (typeof LOST_SAMPLES)[number]) => void }) {
+  return (
+    <div className="flex items-center gap-2 flex-wrap mb-3">
+      <span className="text-xs uppercase tracking-wider" style={{ color: "var(--text-faint)" }}>
+        Try a sample
+      </span>
+      {LOST_SAMPLES.map((s) => (
+        <button key={s.url} className="pill flex items-center gap-1.5" style={{ cursor: "pointer", fontSize: 12 }} onClick={() => onPick(s)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={s.url} alt="" style={{ width: 22, height: 22, borderRadius: 5, objectFit: "cover" }} />
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function LostFound() {
   const [tab, setTab] = useState<Tab>("report");
   const [items, setItems] = useState<LostFoundItem[]>([]);
@@ -60,6 +101,9 @@ export default function LostFound() {
       )}
 
       <Gallery items={items} />
+      <div className="text-[11px]" style={{ color: "var(--text-faint)" }}>
+        Demo item photos: Wikimedia Commons — Fructibus (CC0), Eugenepik, Ubcule, Kritzolina, Nafis Fuad Ayon (CC BY-SA 4.0).
+      </div>
     </div>
   );
 }
@@ -107,6 +151,18 @@ function ReportForm({ onReported }: { onReported: () => void }) {
   return (
     <div className="grid lg:grid-cols-2 gap-5">
       <div className="card p-5">
+        <SampleChips
+          onPick={async (smp) => {
+            const f = await sampleFile(smp.url);
+            setKind("lost");
+            pick(f);
+            setTitle(smp.title);
+            setCategory(smp.category);
+            setLocation(smp.location);
+            setContact("demo@citizen.in");
+            setMatches(null);
+          }}
+        />
         <div className="flex gap-2 mb-4">
           {(["found", "lost"] as const).map((k) => (
             <button
@@ -215,6 +271,7 @@ function SearchByPhoto() {
     <div className="grid lg:grid-cols-2 gap-5">
       <div className="card p-5">
         <div className="font-semibold mb-3">Search the registry by photo</div>
+        <SampleChips onPick={async (smp) => run(await sampleFile(smp.url))} />
         <div
           className="dropzone flex items-center justify-center p-6"
           style={{ minHeight: 200 }}

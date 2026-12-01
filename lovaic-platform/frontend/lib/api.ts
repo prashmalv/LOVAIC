@@ -1,5 +1,29 @@
 import { API_BASE, DetectMode } from "./config";
 
+// --- Engine selection ------------------------------------------------------
+// LOVAIC Engine is the default everywhere. YOLO stays available as a backup
+// for clients who explicitly ask for it; the choice is remembered per browser.
+export type EngineId = "lovaic" | "yolo";
+const ENGINE_KEY = "lovaic.engine";
+export const ENGINE_EVENT = "lovaic-engine";
+
+export function getEngine(): EngineId {
+  try {
+    return localStorage.getItem(ENGINE_KEY) === "yolo" ? "yolo" : "lovaic";
+  } catch {
+    return "lovaic";
+  }
+}
+
+export function setEngine(e: EngineId): void {
+  try {
+    localStorage.setItem(ENGINE_KEY, e);
+    window.dispatchEvent(new Event(ENGINE_EVENT));
+  } catch {
+    /* storage blocked — stays on the default engine */
+  }
+}
+
 export interface Detection {
   label: string;
   confidence: number;
@@ -16,6 +40,7 @@ export interface Insight {
 export interface DetectResult {
   mode: string;
   engine?: string;
+  latency_ms?: number;
   annotated_image: string;
   detections: Detection[];
   counts: Record<string, number>;
@@ -37,9 +62,12 @@ export function streamUrl(
     linePos?: number;
     roi?: { x: number; y: number; w: number; h: number } | null;
     gender?: boolean;
+    engine?: EngineId;
   } = {}
 ): string {
   const p = new URLSearchParams({ src, mode, conf: String(opts.conf ?? 0.35) });
+  const eng = opts.engine ?? getEngine();
+  if (eng !== "lovaic") p.set("engine", "compat");
   if (opts.count) {
     p.set("count", "true");
     p.set("line", opts.line ?? "horizontal");
@@ -131,6 +159,7 @@ export interface DetectOpts {
   seg?: boolean;
   privacy?: boolean;
   gender?: boolean;
+  engine?: EngineId;
 }
 
 export async function detect(
@@ -145,6 +174,8 @@ export async function detect(
   if (opts.seg) fd.append("seg", "true");
   if (opts.privacy) fd.append("privacy", "true");
   if (opts.gender) fd.append("gender", "true");
+  const eng = opts.engine ?? getEngine();
+  if (eng !== "lovaic") fd.append("engine", "compat");
   const res = await fetch(`${API_BASE}/api/detect`, { method: "POST", body: fd });
   if (!res.ok) throw new Error(`Detection failed (${res.status})`);
   return res.json();
@@ -280,20 +311,6 @@ export async function dustbins(): Promise<{ bins: Bin[]; suggestions: BinSuggest
   return res.json();
 }
 
-export interface Scheme {
-  name: string;
-  category: string;
-  state: string;
-  benefit: string;
-  eligibility: string;
-  dept: string;
-}
-export async function schemes(state: string, category: string): Promise<Scheme[]> {
-  const res = await fetch(
-    `${API_BASE}/api/schemes?state=${encodeURIComponent(state)}&category=${category}`
-  );
-  return (await res.json()).schemes;
-}
 
 // --- NVR / IP-camera discovery --------------------------------------------
 
@@ -343,7 +360,7 @@ export async function discoverCameras(form: {
   return res.json();
 }
 
-// --- Yum! India: POS Intelligence + Store Performance Copilot -------------
+// --- QSR showcase: POS Intelligence + Store Performance Copilot -------------
 
 export interface YumInsights {
   generated_at: string;
@@ -653,4 +670,79 @@ export async function silDashboard(): Promise<SilDashboard> {
 
 export function silImageUrl(id: string): string {
   return `${API_BASE}/api/silicosis/image/${id}`;
+}
+
+// --- LOVAIC Engine: model family, Ground (type anything), engine comparison --
+
+export interface EngineModel {
+  id: string;
+  name: string;
+  task: string;
+  base: string;
+  license: string;
+  runtime: string;
+  speed: string;
+  use: string;
+  status: "ready" | "on demand" | "error";
+}
+export interface EngineCatalogue {
+  default: EngineId;
+  engines: { id: EngineId; name: string; license: string }[];
+  models: EngineModel[];
+}
+
+export async function engineCatalogue(): Promise<EngineCatalogue> {
+  const res = await fetch(`${API_BASE}/api/engine`);
+  if (!res.ok) throw new Error("engine info failed");
+  return res.json();
+}
+
+export interface GroundResult {
+  engine: string;
+  prompts: string[];
+  found: Record<string, number>;
+  counts: Record<string, number>;
+  detections: Detection[];
+  annotated_image: string;
+  latency_ms: number;
+  error?: string;
+}
+
+export async function ground(
+  file: File | Blob,
+  prompts: string[],
+  opts: { conf?: number; seg?: boolean; privacy?: boolean } = {}
+): Promise<GroundResult> {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("prompts", prompts.join(","));
+  fd.append("conf", String(opts.conf ?? 0.35));
+  if (opts.seg) fd.append("seg", "true");
+  if (opts.privacy) fd.append("privacy", "true");
+  const res = await fetch(`${API_BASE}/api/ground`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error(`LOVAIC Ground failed (${res.status})`);
+  return res.json();
+}
+
+export interface CompareSide {
+  engine: string;
+  latency_ms: number;
+  objects: number;
+  counts: Record<string, number>;
+  headline: string;
+  annotated_image: string;
+}
+export interface CompareResult {
+  mode: string;
+  lovaic: CompareSide;
+  yolo: CompareSide;
+}
+
+export async function compareEngines(file: File | Blob, mode: DetectMode): Promise<CompareResult> {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("mode", mode);
+  const res = await fetch(`${API_BASE}/api/compare`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error(`Compare failed (${res.status})`);
+  return res.json();
 }

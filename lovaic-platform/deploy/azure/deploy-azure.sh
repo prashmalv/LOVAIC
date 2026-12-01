@@ -113,6 +113,26 @@ deploy_app() {
 
 echo "▶ Deploying backend…"
 deploy_app "$APP_API" "$ACR_SERVER/lovaic-backend:$TAG" 8000 2 4Gi 1 1
+
+# Console sign-in: a stable token-signing secret (created once, kept across
+# deploys) + optional extra accounts. Pass extra accounts as
+#   LOVAIC_ACCOUNTS='[{"email":..,"hash":..}]' ./deploy-azure.sh
+# (hash via backend/tools/hash_password.py — plain passwords never leave your machine).
+echo "▶ Console sign-in secrets…"
+if ! azx containerapp secret show -n "$APP_API" -g "$RG" --secret-name auth-secret >/dev/null 2>&1; then
+  azx containerapp secret set -n "$APP_API" -g "$RG" \
+    --secrets "auth-secret=$(openssl rand -hex 32)" --only-show-errors 1>/dev/null
+fi
+AUTH_ENV=("LOVAIC_AUTH_SECRET=secretref:auth-secret")
+if [ -n "${LOVAIC_ACCOUNTS:-}" ]; then
+  azx containerapp secret set -n "$APP_API" -g "$RG" \
+    --secrets "lovaic-accounts=$LOVAIC_ACCOUNTS" --only-show-errors 1>/dev/null
+  AUTH_ENV+=("LOVAIC_ACCOUNTS=secretref:lovaic-accounts")
+elif azx containerapp secret show -n "$APP_API" -g "$RG" --secret-name lovaic-accounts >/dev/null 2>&1; then
+  AUTH_ENV+=("LOVAIC_ACCOUNTS=secretref:lovaic-accounts")   # keep accounts set on an earlier deploy
+fi
+azx containerapp update -n "$APP_API" -g "$RG" --set-env-vars "${AUTH_ENV[@]}" --only-show-errors 1>/dev/null
+
 API_FQDN="$(azx containerapp show -n "$APP_API" -g "$RG" --query properties.configuration.ingress.fqdn -o tsv)"
 API_URL="https://$API_FQDN"
 echo "  backend live at: $API_URL"

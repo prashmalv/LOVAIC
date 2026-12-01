@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { signIn } from "@/lib/auth";
+import { authenticate, signIn } from "@/lib/auth";
 import { Portal } from "@/lib/config";
 
 const PORTALS: {
@@ -40,6 +40,10 @@ export default function LoginPage() {
   const active = PORTALS.find((p) => p.id === selected)!;
   const [org, setOrg] = useState(active.org);
   const [user, setUser] = useState(active.user);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const pick = (id: Portal) => {
     setSelected(id);
@@ -48,9 +52,23 @@ export default function LoginPage() {
     setUser(p.user);
   };
 
-  const enter = () => {
-    signIn({ portal: selected, org, user });
-    router.push(selected === "gov" ? "/gov" : "/enterprise");
+  const enter = async () => {
+    if (!email.trim() || !password) {
+      setError("Enter your email and password.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const r = await authenticate(email.trim(), password);
+    setBusy(false);
+    if (!r.ok || !r.token || !r.exp) {
+      setError(r.error ?? "Sign-in failed.");
+      return;
+    }
+    signIn({ portal: selected, org, user, email: r.email ?? email.trim(), token: r.token, exp: r.exp });
+    const next = new URLSearchParams(window.location.search).get("next");
+    const home = selected === "gov" ? "/gov" : "/enterprise";
+    router.push(next && next.startsWith(`/${selected}`) ? next : home);
   };
 
   return (
@@ -100,7 +118,42 @@ export default function LoginPage() {
         })}
       </div>
 
-      <div className="card p-5 w-full max-w-2xl">
+      <form
+        className="card p-5 w-full max-w-2xl"
+        onSubmit={(e) => {
+          e.preventDefault();
+          enter();
+        }}
+      >
+        <div className="grid sm:grid-cols-2 gap-4 mb-4">
+          <label className="block">
+            <span className="text-xs font-semibold" style={{ color: "var(--text-dim)" }}>
+              Email
+            </span>
+            <input
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              className="w-full mt-1 px-3 py-2.5 rounded-xl outline-none"
+              style={{ background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)" }}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold" style={{ color: "var(--text-dim)" }}>
+              Password
+            </span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full mt-1 px-3 py-2.5 rounded-xl outline-none"
+              style={{ background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)" }}
+            />
+          </label>
+        </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <label className="block">
             <span className="text-xs font-semibold" style={{ color: "var(--text-dim)" }}>
@@ -125,17 +178,23 @@ export default function LoginPage() {
             />
           </label>
         </div>
+        {error && (
+          <div className="text-sm mt-4 p-2.5 rounded-xl" style={{ background: "#ff5c7218", color: "var(--red)" }}>
+            {error}
+          </div>
+        )}
         <button
+          type="submit"
           className="btn btn-primary w-full mt-4"
+          disabled={busy}
           style={{ background: `linear-gradient(120deg, ${active.accent}, var(--brand))` }}
-          onClick={enter}
         >
-          Enter {active.title} →
+          {busy ? "Signing in…" : `Sign in to ${active.title} →`}
         </button>
         <div className="text-center text-xs mt-3" style={{ color: "var(--text-faint)" }}>
-          Demo access · no password required
+          Access for the RightLeft AI team and authorised partners · organisation &amp; role are shown in the console
         </div>
-      </div>
+      </form>
     </div>
   );
 }

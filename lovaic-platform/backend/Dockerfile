@@ -1,3 +1,18 @@
+# --- Stage 1: build the LOVAIC Engine ONNX weights ---------------------------
+# D-FINE (LOVAIC Detect) needs transformers>=4.57 to export, while the API keeps
+# its own pinned stack — so export happens in a throwaway stage and only the
+# verified .onnx files (~28 MB) reach the final image.
+FROM python:3.11-slim AS engine-export
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+        torch==2.14.1 torchvision==0.29.2 \
+    && pip install --no-cache-dir "transformers==4.57.6" onnx onnxruntime==1.23.2 \
+        opencv-python-headless numpy
+COPY tools/export_engine.py /export/export_engine.py
+RUN python /export/export_engine.py /export/engine
+
+# --- Stage 2: API server -----------------------------------------------------
 FROM python:3.10-slim
 
 WORKDIR /app
@@ -36,9 +51,22 @@ open_clip.create_model_from_pretrained('hf-hub:microsoft/BiomedCLIP-PubMedBERT_2
 xrv.models.DenseNet(weights='densenet121-res224-all')" \
     || echo "silicosis model pre-download skipped (will download on first use)"
 
+# LOVAIC Ground (open-vocabulary detector, OmDet-Turbo ~0.5 GB), baked in.
+RUN python -c "from transformers import AutoProcessor, OmDetTurboForObjectDetection; \
+m='omlab/omdet-turbo-swin-tiny-hf'; AutoProcessor.from_pretrained(m); OmDetTurboForObjectDetection.from_pretrained(m)" \
+    || echo "LOVAIC Ground pre-download skipped (will download on first use)"
+
+# Lost & Found visual matching (DINOv2-small ~85 MB), baked in.
+RUN python -c "from transformers import AutoImageProcessor, AutoModel; \
+m='facebook/dinov2-small'; AutoImageProcessor.from_pretrained(m); AutoModel.from_pretrained(m)" \
+    || echo "DINOv2 pre-download skipped (will download on first use)"
+
 COPY . .
 
-# Model weights (yolov8n.pt, yolov8n-oiv7.pt) download lazily on first request.
+# LOVAIC Detect + Segment (verified ONNX from stage 1).
+COPY --from=engine-export /export/engine models/engine
+
+# YOLO backup weights (yolov8n*.pt) download lazily, only if a request asks for YOLO.
 EXPOSE 8000
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

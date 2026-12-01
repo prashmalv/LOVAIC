@@ -1,4 +1,6 @@
 import LiveDetect from "@/components/LiveDetect";
+import GroundPanel from "@/components/engine/GroundPanel";
+import { GROUND_SAMPLES as GS } from "@/components/engine/samples";
 import ModuleDashboard from "@/components/ModuleDashboard";
 import ShelfAlerts from "@/components/ShelfAlerts";
 import { SectionTitle } from "@/components/ui";
@@ -13,7 +15,22 @@ export default function RetailPage() {
         title="Retail Intelligence"
         desc="Understand footfall, dwell time, staff attentiveness and shelf health — how long customers stay, what they browse together, and when stock runs low or is about to expire."
       />
-      <LiveDetect mode="retail" accent={VIOLET} hint="Try a store-aisle or checkout frame with shoppers." />
+      <LiveDetect
+        mode="retail"
+        accent={VIOLET}
+        hint="Try a store-aisle or checkout frame with shoppers."
+        samples={[GS.counter, GS.store, GS.crowd]}
+      />
+      <GroundPanel
+        accent={VIOLET}
+        title="Find any product or object on the floor — just type it"
+        presets={[
+          { label: "🛍️ Checkout", prompts: ["bottle", "shopping bag", "gloves"] },
+          { label: "👜 Shopper items", prompts: ["handbag", "backpack", "shopping bag"] },
+          { label: "😷 Staff hygiene", prompts: ["face mask", "gloves", "apron"] },
+        ]}
+        samples={[GS.counter, GS.store, GS.crowd]}
+      />
 
       <div>
         <div className="font-semibold text-lg mb-4">Store analytics</div>

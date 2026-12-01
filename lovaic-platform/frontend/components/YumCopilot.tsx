@@ -15,8 +15,8 @@ import {
 } from "recharts";
 import { YumCopilotAnswer, YumInsights, yumCopilot, yumInsights } from "@/lib/api";
 
-const ACCENT = "#e4002b"; // KFC/Yum red
-const PALETTE = ["#e4002b", "#ff8a4c", "#ffb347", "#8b83ff", "#23d0c5", "#4d9dff", "#22e0a1", "#ff6584"];
+const ACCENT = "#f2643b";
+const PALETTE = ["#f2643b", "#ff8a4c", "#ffb347", "#8b83ff", "#23d0c5", "#4d9dff", "#22e0a1", "#ff6584"];
 
 const tooltipStyle = {
   background: "var(--surface)",

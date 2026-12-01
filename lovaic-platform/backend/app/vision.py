@@ -1,9 +1,13 @@
 """
-Core computer-vision engine for the LOVAIC platform.
+Core computer-vision layer for the LOVAIC platform.
 
-A single Vision model powers every "real" module. Each vertical is just a
-different *interpretation* of the same detections — exactly the way a product
-like YOLO exposes one engine behind many tasks.
+One engine powers every "real" module; each vertical is just a different
+*interpretation* of the same detections.
+
+Engines (see app/engine.py):
+  • LOVAIC Engine (default) — LOVAIC Detect / Segment / Ground, Apache-2.0 / BSD-3.
+  • YOLOv8 (backup)         — Ultralytics, AGPL-3.0. Used only when a request
+    asks for it (engine="yolo") or the server runs with LOVAIC_ENGINE=yolo.
 """
 from __future__ import annotations
 
@@ -17,8 +21,11 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from app import engine as lovaic_engine
+from app.engine import Det, Result
+
 # ---------------------------------------------------------------------------
-# Model registry (swappable engine)
+# YOLO backup — model registry
 #
 # The platform is model-agnostic: one detection backbone per "task family",
 # loaded lazily and cached. This is the plug-in point — drop in a custom
@@ -52,6 +59,17 @@ MODE_MODEL = {
     "retail": "coco",
     "general": "coco",
 }
+
+# LOVAIC Ground prompt sets (prompt → min confidence) for modes whose
+# vocabulary is beyond the 80 COCO classes. Thresholds were tuned on Indian
+# street-waste and construction-site photos.
+GROUND_MODES: dict[str, dict[str, float]] = {
+    "garbage": {"plastic bag": 0.35, "plastic bottle": 0.35, "food wrapper": 0.4, "tin can": 0.4},
+    "ppe": {"person": 0.35, "helmet": 0.4, "safety vest": 0.35},
+}
+
+# Accuracy safeguards (litter-scene check, gear-on-person, CLIP second opinion,
+# tiling) live in lovaic_engine.ground_pipeline.
 
 
 def _load(model_key: str):
@@ -89,7 +107,7 @@ def get_model(model_key: str = "coco"):
 # ("Plastic bag", "Tin can") or your custom model ("plastic_waste").
 # ---------------------------------------------------------------------------
 
-VEHICLE_MATCH = ["car", "truck", "bus", "motorcycle", "bicycle", "van",
+VEHICLE_MATCH = ["car", "taxi", "truck", "bus", "motorcycle", "bicycle", "van",
                  "vehicle", "train", "auto", "rickshaw"]
 PLASTIC_MATCH = ["bottle", "cup", "wine glass", "plastic", "tin can", "can",
                  "waste", "garbage", "trash", "packaging", "wrapper", "container", "litter"]
@@ -291,64 +309,117 @@ MODE_CLASSES: dict[str, list[str] | None] = {
 }
 
 
-def _run(rgb: np.ndarray, mode: str, conf: float, model_key: str | None = None,
-         classes: list[str] | None = None):
-    """Core inference shared by snapshot detection and live streaming.
-
-    `model_key` overrides the per-mode model (e.g. "seg"). `classes` (a list of
-    class-name substrings) restricts what the engine detects; when omitted the
-    per-mode whitelist applies, so each vertical only sees relevant objects.
-    """
+def _run_yolo(rgb: np.ndarray, mode: str, conf: float, model_key: str | None,
+              keep: list[str] | None) -> Result:
+    """YOLO backup path → engine-neutral Result (masks from polygons, exact in image coords)."""
     model = get_model(model_key or MODE_MODEL.get(mode, "coco"))
-    keep = classes if classes else MODE_CLASSES.get(mode)
     predict_kw: dict[str, Any] = {}
     if keep:
         ids = [i for i, n in model.names.items() if any(k in n.lower() for k in keep)]
         if ids:
             predict_kw["classes"] = ids
-    results = model.predict(rgb, conf=conf, verbose=False, **predict_kw)
-    r = results[0]
-    names = r.names
+    r = model.predict(rgb, conf=conf, verbose=False, **predict_kw)[0]
+    h, w = rgb.shape[:2]
+    polys = r.masks.xy if getattr(r, "masks", None) is not None else None
+    dets: list[Det] = []
+    if r.boxes is not None:
+        for i, box in enumerate(r.boxes):
+            mask = None
+            if polys is not None and i < len(polys) and len(polys[i]) >= 3:
+                mask = np.zeros((h, w), dtype=np.uint8)
+                cv2.fillPoly(mask, [np.round(polys[i]).astype(np.int32)], 1)
+                mask = mask.astype(bool)
+            dets.append(Det(r.names[int(box.cls[0])], float(box.conf[0]),
+                            [float(x) for x in box.xyxy[0].tolist()], mask))
+    return Result(rgb, dets, "Compatibility engine" + (" · segmentation" if polys is not None else ""))
+
+
+def _run_lovaic(rgb: np.ndarray, mode: str, conf: float, seg: bool,
+                classes: list[str] | None, keep: list[str] | None, fast: bool = False) -> Result:
+    """LOVAIC Engine routing: Detect for COCO vocabulary, Ground for everything else."""
+    det = lovaic_engine.get("detect")
+    prompts: dict[str, float] | None = None
+    if classes:
+        # anything the 80-class detector doesn't know → open-vocabulary Ground
+        if any(not any(c in n.lower() for n in det.labels) for c in classes):
+            prompts = {c: max(conf, 0.3) for c in classes}
+    elif mode in GROUND_MODES:
+        prompts = dict(GROUND_MODES[mode])
+
+    meta: dict[str, Any] = {}
+    if prompts is not None:
+        dets, meta = lovaic_engine.ground_pipeline(rgb, prompts, fast=fast)
+        name = "LOVAIC Ground"
+    else:
+        dets = det(rgb, conf, det.class_ids(keep))
+        name = "LOVAIC Detect"
+        if mode == "traffic" and not fast:
+            try:
+                lovaic_engine.refine_vehicles(rgb, dets)   # autos, bikes: Indian-road vocabulary
+            except Exception as e:  # noqa: BLE001
+                print(f"[engine] vehicle refine skipped: {e}", flush=True)
+    if seg:
+        lovaic_engine.get("segment")(rgb, dets)
+        name += " + Segment"
+    return Result(rgb, dets, name, meta)
+
+
+def _run(rgb: np.ndarray, mode: str, conf: float, model_key: str | None = None,
+         classes: list[str] | None = None, engine: str | None = None, fast: bool = False):
+    """Core inference shared by snapshot detection and live streaming.
+
+    `model_key` "seg" → pixel masks. `classes` (class-name substrings, or any
+    free text on the LOVAIC engine) restricts what is detected; when omitted the
+    per-mode whitelist applies. `engine` = "lovaic" (default) | "yolo".
+    Returns (Result, detections, counts, insight).
+    """
+    keep = classes if classes else MODE_CLASSES.get(mode)
+    res: Result | None = None
+    if lovaic_engine.resolve(engine) == "lovaic":
+        try:
+            res = _run_lovaic(rgb, mode, conf, model_key == "seg", classes, keep, fast)
+        except Exception as e:  # noqa: BLE001 — never take a vertical down; fall back
+            print(f"[engine] LOVAIC failed ({e.__class__.__name__}: {e}) — using YOLO backup", flush=True)
+    if res is None:
+        res = _run_yolo(rgb, mode, conf, model_key, keep)
 
     detections: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
-    if r.boxes is not None:
-        for box in r.boxes:
-            cls_id = int(box.cls[0])
-            label = names[cls_id]
-            confidence = float(box.conf[0])
-            xyxy = [float(x) for x in box.xyxy[0].tolist()]
-            detections.append({"label": label, "confidence": round(confidence, 3), "bbox": xyxy})
-            counts[label] = counts.get(label, 0) + 1
+    for d in res.dets:
+        detections.append({"label": d.label, "confidence": round(d.conf, 3), "bbox": [round(v, 1) for v in d.bbox]})
+        counts[d.label] = counts.get(d.label, 0) + 1
+    insight = interpret(mode, counts)
+    scene = res.meta.get("litter_scene")
+    if scene is not None:
+        insight.metrics["litter_scene_pct"] = round(100 * scene)
+        if scene >= 0.6:
+            insight.headline = f"Litter hotspot ({round(100 * scene)}% scene match) - {insight.headline}"
+            if insight.severity in ("info", "low", "moderate"):
+                insight.severity = "high"
+            insight.recommendations = ["Scene AI confirms a dumping / litter spot — raise a cleanup ticket."] + [
+                r for r in insight.recommendations if "clean" not in r.lower()]
+    return res, detections, counts, insight
 
-    return r, detections, counts, interpret(mode, counts)
+
+_PRIVACY_MATCH = ("person", "man", "woman", "boy", "girl", "face", "head", "people", "worker")
 
 
-_PRIVACY_MATCH = ("person", "man", "woman", "boy", "girl", "face", "head", "people")
-
-
-def _apply_privacy(bgr: np.ndarray, r) -> np.ndarray:
+def _apply_privacy(bgr: np.ndarray, res: Result) -> np.ndarray:
     """Privacy-by-design: blur every detected person/face region in-frame.
 
-    Uses pixel masks when the segmentation engine is active (precise redaction),
+    Uses pixel masks when LOVAIC Segment is active (precise redaction),
     otherwise the detection box. Raw identities never leave the frame.
     """
-    if r.boxes is None:
-        return bgr
-    names = r.names
-    masks = getattr(r, "masks", None)
-    mask_data = masks.data.cpu().numpy() if masks is not None else None
-    h, w = bgr.shape[:2]
-    for i, box in enumerate(r.boxes):
-        label = names[int(box.cls[0])].lower()
-        if not any(k in label for k in _PRIVACY_MATCH):
+    blurred = None
+    for d in res.dets:
+        if not any(k in d.label.lower() for k in _PRIVACY_MATCH):
             continue
-        if mask_data is not None and i < len(mask_data):
-            m = cv2.resize(mask_data[i], (w, h)) > 0.5
-            blurred = cv2.GaussianBlur(bgr, (0, 0), 14)
-            bgr[m] = blurred[m]
+        if d.mask is not None:
+            if blurred is None:
+                blurred = cv2.GaussianBlur(bgr, (0, 0), 14)
+            bgr[d.mask] = blurred[d.mask]
         else:
-            x1, y1, x2, y2 = (max(0, int(v)) for v in box.xyxy[0].tolist())
+            x1, y1, x2, y2 = (max(0, int(v)) for v in d.bbox)
             roi = bgr[y1:y2, x1:x2]
             if roi.size:
                 bgr[y1:y2, x1:x2] = cv2.GaussianBlur(roi, (0, 0), 14)
@@ -406,17 +477,22 @@ def annotate_gender(bgr: np.ndarray) -> tuple[int, int]:
 
 def detect(raw: bytes, mode: str = "general", conf: float = 0.35,
            seg: bool = False, privacy: bool = False,
-           classes: list[str] | None = None, gender: bool = False) -> dict[str, Any]:
+           classes: list[str] | None = None, gender: bool = False,
+           engine: str | None = None) -> dict[str, Any]:
     """Run detection and return annotated image + structured detections + insight.
 
     seg     → pixel-level instance segmentation (masks, not just boxes)
     privacy → blur detected people/faces in the returned frame
-    classes → restrict detection to these class-name substrings
+    classes → restrict detection to these classes (free text on the LOVAIC engine)
+    engine  → "lovaic" (default) | "yolo" (backup)
     """
+    import time
+
+    t0 = time.time()
     rgb = _read_image(raw)
-    r, detections, counts, insight = _run(rgb, mode, conf,
-                                          model_key="seg" if seg else None, classes=classes)
-    annotated = r.plot(boxes=not privacy)  # ultralytics returns BGR
+    r, detections, counts, insight = _run(rgb, mode, conf, model_key="seg" if seg else None,
+                                          classes=classes, engine=engine)
+    annotated = r.plot(boxes=not privacy)  # BGR
     if privacy:
         annotated = _apply_privacy(annotated, r)
     if gender:
@@ -427,7 +503,8 @@ def detect(raw: bytes, mode: str = "general", conf: float = 0.35,
             counts["Female"] = f
     return {
         "mode": mode,
-        "engine": "LOVAIC RLAI · pixel-segmentation" if seg else "LOVAIC RLAI",
+        "engine": r.engine,
+        "latency_ms": int((time.time() - t0) * 1000),
         "annotated_image": _encode_jpeg(annotated),
         "detections": detections,
         "counts": counts,
@@ -449,7 +526,7 @@ _SEV_BGR = {
 }
 
 
-def _overlay_banner(bgr: np.ndarray, insight: Insight, mode: str) -> None:
+def _overlay_banner(bgr: np.ndarray, insight: Insight, mode: str, engine: str = "LOVAIC") -> None:
     """Draw a translucent status banner (headline + severity) on a live frame."""
     h, w = bgr.shape[:2]
     color = _SEV_BGR.get(insight.severity, (200, 200, 200))
@@ -459,30 +536,39 @@ def _overlay_banner(bgr: np.ndarray, insight: Insight, mode: str) -> None:
     cv2.addWeighted(overlay, 0.55, bgr, 0.45, 0, bgr)
     cv2.rectangle(bgr, (0, 0), (8, bar_h), color, -1)
     scale = max(0.5, bar_h / 60)
-    cv2.putText(bgr, f"{mode.upper()} | {insight.headline}", (16, int(bar_h * 0.62)),
-                cv2.FONT_HERSHEY_SIMPLEX, scale, (245, 245, 245), 1, cv2.LINE_AA)
-    tag = f"LOVAIC RLAI - {insight.severity.upper()}"
+    text = f"{mode.upper()} | {insight.headline}".replace("·", "-").replace("—", "-")
+    text = text.encode("ascii", "ignore").decode()
+    short = "COMPAT" if engine.startswith("Compatibility") else "LOVAIC"
+    tag = f"{short} - {insight.severity.upper()}"
     (tw, _), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, scale * 0.7, 1)
+    # shrink the headline so it never runs under the engine/severity tag
+    ts, room = scale, w - tw - 40
+    while ts > 0.3 and cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, ts, 1)[0][0] > room:
+        ts -= 0.05
+    cv2.putText(bgr, text, (16, int(bar_h * 0.62)),
+                cv2.FONT_HERSHEY_SIMPLEX, ts, (245, 245, 245), 1, cv2.LINE_AA)
     cv2.putText(bgr, tag, (w - tw - 14, int(bar_h * 0.62)),
                 cv2.FONT_HERSHEY_SIMPLEX, scale * 0.7, color, 1, cv2.LINE_AA)
 
 
 def annotate_frame(frame_bgr: np.ndarray, mode: str = "general", conf: float = 0.35,
                    max_w: int = 640, seg: bool = False, privacy: bool = False,
-                   classes: list[str] | None = None, gender: bool = False) -> np.ndarray:
+                   classes: list[str] | None = None, gender: bool = False,
+                   engine: str | None = None) -> np.ndarray:
     """Annotate a single BGR video frame (boxes/masks + status banner) for streaming."""
     h, w = frame_bgr.shape[:2]
     if w > max_w:
         scale = max_w / w
         frame_bgr = cv2.resize(frame_bgr, (max_w, int(h * scale)))
     rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-    r, _, _, insight = _run(rgb, mode, conf, model_key="seg" if seg else None, classes=classes)
+    r, _, _, insight = _run(rgb, mode, conf, model_key="seg" if seg else None,
+                            classes=classes, engine=engine, fast=True)
     annotated = r.plot(boxes=not privacy)  # BGR
     if privacy:
         annotated = _apply_privacy(annotated, r)
     if gender:
         annotate_gender(annotated)
-    _overlay_banner(annotated, insight, mode)
+    _overlay_banner(annotated, insight, mode, r.engine)
     return annotated
 
 
@@ -573,7 +659,8 @@ def stampede_metrics(persons: int) -> dict[str, Any]:
 def annotate_tracked(frame_bgr: np.ndarray, mode: str, counter: LineCounter,
                      tracker: SimpleTracker, conf: float = 0.35,
                      max_w: int = 640, privacy: bool = False,
-                     classes: list[str] | None = None, gender: bool = False
+                     classes: list[str] | None = None, gender: bool = False,
+                     engine: str | None = None
                      ) -> tuple[np.ndarray, dict[str, int], list[tuple[float, float]]]:
     """Annotate a frame with boxes + crossing line + IN/OUT tally.
 
@@ -586,13 +673,12 @@ def annotate_tracked(frame_bgr: np.ndarray, mode: str, counter: LineCounter,
         s = max_w / w0
         frame_bgr = cv2.resize(frame_bgr, (max_w, int(h0 * s)))
     rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-    r, _, counts, insight = _run(rgb, mode, conf, classes=classes)
+    r, _, counts, insight = _run(rgb, mode, conf, classes=classes, engine=engine, fast=True)
 
     centroids: list[tuple[float, float]] = []
-    if r.boxes is not None:
-        for box in r.boxes:
-            x1, y1, x2, y2 = box.xyxy[0].tolist()
-            centroids.append(((x1 + x2) / 2, (y1 + y2) / 2))
+    for d in r.dets:
+        x1, y1, x2, y2 = d.bbox
+        centroids.append(((x1 + x2) / 2, (y1 + y2) / 2))
 
     annotated = r.plot(boxes=not privacy)
     if privacy:
@@ -608,7 +694,7 @@ def annotate_tracked(frame_bgr: np.ndarray, mode: str, counter: LineCounter,
         lx = int(w * counter.pos)
         cv2.line(annotated, (lx, 0), (lx, h), (108, 99, 255), 2)
 
-    _overlay_banner(annotated, insight, mode)
+    _overlay_banner(annotated, insight, mode, r.engine)
 
     label = f"IN {counter.in_count}   OUT {counter.out_count}   NET {counter.in_count - counter.out_count}"
     (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
@@ -636,3 +722,59 @@ def annotate_tracked(frame_bgr: np.ndarray, mode: str, counter: LineCounter,
     # normalized centroids for the heatmap accumulator
     cents = [(cx / w, cy / h) for cx, cy in centroids]
     return annotated, counts, cents
+
+
+# ---------------------------------------------------------------------------
+# LOVAIC Ground (type anything) + engine comparison — showcase endpoints
+# ---------------------------------------------------------------------------
+
+def ground(raw: bytes, prompts: list[str], conf: float = 0.3, seg: bool = False,
+           privacy: bool = False) -> dict[str, Any]:
+    """Open-vocabulary detection: find whatever the user typed, zero training."""
+    import time
+
+    t0 = time.time()
+    rgb = _read_image(raw)
+    dets, _meta = lovaic_engine.ground_pipeline(rgb, {p: conf for p in prompts})
+    name = "LOVAIC Ground"
+    if seg:
+        lovaic_engine.get("segment")(rgb, dets)
+        name += " + Segment"
+    res = Result(rgb, dets, name)
+    annotated = res.plot(boxes=not privacy)
+    if privacy:
+        annotated = _apply_privacy(annotated, res)
+    counts: dict[str, int] = {}
+    for d in dets:
+        counts[d.label] = counts.get(d.label, 0) + 1
+    asked = [p.strip().lower() for p in prompts if p.strip()]
+    return {
+        "engine": name,
+        "prompts": asked,
+        "found": {p: counts.get(p, 0) for p in asked},
+        "counts": counts,
+        "detections": [{"label": d.label, "confidence": round(d.conf, 3),
+                        "bbox": [round(v, 1) for v in d.bbox]} for d in dets],
+        "annotated_image": _encode_jpeg(annotated),
+        "latency_ms": int((time.time() - t0) * 1000),
+    }
+
+
+def compare(raw: bytes, mode: str = "general", conf: float = 0.35) -> dict[str, Any]:
+    """Same image through LOVAIC and the YOLO backup — for client-facing comparisons."""
+    import time
+
+    rgb = _read_image(raw)
+    out: dict[str, Any] = {"mode": mode}
+    for eng in ("lovaic", "yolo"):
+        t0 = time.time()
+        r, detections, counts, insight = _run(rgb, mode, conf, engine=eng)
+        out[eng] = {
+            "engine": r.engine,
+            "latency_ms": int((time.time() - t0) * 1000),
+            "objects": len(detections),
+            "counts": counts,
+            "headline": insight.headline,
+            "annotated_image": _encode_jpeg(r.plot()),
+        }
+    return out

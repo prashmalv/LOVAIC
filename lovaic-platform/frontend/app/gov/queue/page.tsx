@@ -17,6 +17,13 @@ export default function QueuePage() {
         mode="queue"
         accent={TEAL}
         hint="Try a frame of people standing in a line at a counter."
+        samples={[
+          { label: "Store queue", url: "/samples/queue-store.jpg" },
+          { label: "Food counter", url: "/samples/food-queue.jpg" },
+          { label: "Bus stop", url: "/samples/bus-queue.jpg" },
+          { label: "Billing counter", url: "/samples/counter.jpg" },
+          { label: "Crowded hall", url: "/samples/students-queue.jpg" },
+        ]}
       />
 
       <div>

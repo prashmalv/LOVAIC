@@ -4,13 +4,16 @@ import { SectionTitle } from "@/components/ui";
 const TILES = [
   { href: "/gov/waste", icon: "♻️", title: "Waste & Plastic", metric: "148 incidents", sub: "9 hotspots active" },
   { href: "/gov/traffic", icon: "🚦", title: "Traffic Control", metric: "4 congested", sub: "26 signals auto-tuned" },
-  { href: "/gov/queue", icon: "🧍", title: "Queue & Booking", metric: "18 min wait", sub: "384 appointments" },
   { href: "/gov/safety", icon: "🛡️", title: "Safety & Security", metric: "37 alerts", sub: "214 feeds monitored" },
-  { href: "/gov/lostfound", icon: "🔎", title: "Lost & Found", metric: "AI photo search", sub: "citizen portal" },
   { href: "/gov/dustbin", icon: "🗑️", title: "Smart Dustbins", metric: "2 overflowing", sub: "3 placement tips" },
   { href: "/gov/agri", icon: "🌾", title: "Fasal Rakshak", metric: "3 outbreak alerts", sub: "crop disease AI · Rajasthan" },
   { href: "/gov/silicosis", icon: "🫁", title: "Silicosis Screening", metric: "X-ray AI + TB check", sub: "stone-mining workers" },
-  { href: "/gov/schemes", icon: "📜", title: "Scheme Discovery", metric: "6 schemes", sub: "MP + Central" },
+];
+
+// Citizen-facing services — shown in their own panel below the mission modules.
+const CITIZEN = [
+  { href: "/gov/queue", icon: "🧍", title: "Queue & Booking", metric: "18 min wait", sub: "384 appointments" },
+  { href: "/gov/lostfound", icon: "🔎", title: "Lost & Found", metric: "AI photo search", sub: "citizen portal" },
 ];
 
 const ALERTS = [
@@ -80,6 +83,27 @@ export default function GovHome() {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+      <div>
+        <div className="font-semibold mb-3">Citizen services</div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          {CITIZEN.map((t) => (
+            <Link key={t.href} href={t.href} className="card card-hover p-5 flex items-center gap-4" style={{ textDecoration: "none" }}>
+              <div className="text-3xl">{t.icon}</div>
+              <div>
+                <div className="font-bold" style={{ color: "var(--text)" }}>
+                  {t.title}
+                </div>
+                <div className="text-lg font-extrabold" style={{ color: "var(--teal)" }}>
+                  {t.metric}
+                </div>
+                <div className="text-xs" style={{ color: "var(--text-dim)" }}>
+                  {t.sub}
+                </div>
+              </div>
+            </Link>
+          ))}
         </div>
       </div>
     </div>

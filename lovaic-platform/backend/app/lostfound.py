@@ -41,6 +41,60 @@ def _load() -> None:
 
 _load()
 
+# Demo registry — a few FOUND items handed in at city counters, so the portal
+# shows a working match the moment someone reports a lost item. Photos:
+# Wikimedia Commons (see frontend/public/lostfound/CREDITS.md).
+_SEED_DIR = os.path.join(os.path.dirname(__file__), "data", "lostfound_seed")
+SEED = [
+    {"file": "backpack-grey.jpg", "title": "Grey hiking backpack (orange trim)", "category": "Bag / Luggage",
+     "location": "City Bus Depot, Platform 2", "description": "Handed in by conductor. No ID inside."},
+    {"file": "wallet-black.jpg", "title": "Black textured leather wallet", "category": "Wallet / Purse",
+     "location": "Railway Station enquiry counter", "description": "Contains cards; kept in station safe."},
+    {"file": "backpack-navy.jpg", "title": "Navy school backpack (beige base)", "category": "Bag / Luggage",
+     "location": "Central Library reading hall", "description": ""},
+    {"file": "umbrella-blue.jpg", "title": "Blue folding umbrella", "category": "Other",
+     "location": "Municipal Office, Ward 12", "description": ""},
+    {"file": "wallet-brown.jpg", "title": "Black & brown bi-fold wallet", "category": "Wallet / Purse",
+     "location": "Market Rd police post", "description": ""},
+]
+
+
+def _ensure_ready() -> None:
+    """Re-embed items saved by an older model, and seed the demo registry once."""
+    changed = False
+    for it in _ITEMS:
+        if len(it.get("embedding") or []) != embeddings.DIM:
+            try:
+                raw = base64.b64decode(it["image"].split(",", 1)[1])
+                it["embedding"] = embeddings.embed(raw)
+                changed = True
+            except Exception:  # noqa: BLE001
+                pass
+    if not any(it.get("seed") for it in _ITEMS) and os.path.isdir(_SEED_DIR):
+        for s in SEED:
+            path = os.path.join(_SEED_DIR, s["file"])
+            if not os.path.exists(path):
+                continue
+            raw = open(path, "rb").read()
+            _ITEMS.append({
+                "id": "seed-" + s["file"].split(".")[0], "kind": "found", "title": s["title"],
+                "description": s["description"], "category": s["category"], "location": s["location"],
+                "contact": "City Lost & Found desk", "image": "data:image/jpeg;base64," + base64.b64encode(raw).decode(),
+                "embedding": embeddings.embed(raw), "created_at": _now(), "seed": True,
+            })
+            changed = True
+    if changed:
+        _persist()
+
+
+_READY = {"done": False}
+
+
+def _ready() -> None:
+    if not _READY["done"]:
+        _ensure_ready()
+        _READY["done"] = True
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -48,6 +102,7 @@ def _now() -> str:
 
 def add_item(kind: str, raw: bytes, title: str, description: str,
              category: str, location: str, contact: str) -> dict:
+    _ready()
     emb = embeddings.embed(raw)
     data_uri = "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
     item = {
@@ -69,10 +124,11 @@ def add_item(kind: str, raw: bytes, title: str, description: str,
 
 
 def _public(item: dict) -> dict:
-    return {k: v for k, v in item.items() if k != "embedding"}
+    return {k: v for k, v in item.items() if k not in ("embedding", "seed")}
 
 
 def list_items(kind: str | None = None) -> list[dict]:
+    _ready()
     items = [i for i in _ITEMS if kind is None or i["kind"] == kind]
     items = sorted(items, key=lambda i: i["created_at"], reverse=True)
     return [_public(i) for i in items]
@@ -84,7 +140,7 @@ def match_against(emb: list[float], opposite_of: str, top_k: int = 5) -> list[di
     for it in _ITEMS:
         if it["kind"] != target_kind:
             continue
-        score = embeddings.cosine(emb, it["embedding"])
+        score = embeddings.match_pct(embeddings.cosine(emb, it["embedding"]))
         pub = _public(it)
         pub["match_score"] = round(score, 3)
         scored.append(pub)
@@ -93,12 +149,13 @@ def match_against(emb: list[float], opposite_of: str, top_k: int = 5) -> list[di
 
 
 def search_by_photo(raw: bytes, kind: str | None = None, top_k: int = 8) -> list[dict]:
+    _ready()
     emb = embeddings.embed(raw)
     scored = []
     for it in _ITEMS:
         if kind is not None and it["kind"] != kind:
             continue
-        score = embeddings.cosine(emb, it["embedding"])
+        score = embeddings.match_pct(embeddings.cosine(emb, it["embedding"]))
         pub = _public(it)
         pub["match_score"] = round(score, 3)
         scored.append(pub)

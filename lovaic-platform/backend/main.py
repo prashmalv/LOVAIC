@@ -1,8 +1,10 @@
 """
 LOVAIC Vision Intelligence Platform — CV backend.
 
-One YOLOv8 engine, many verticals. Real detection on uploaded frames +
-Lost & Found visual search + simulated analytics for the dashboards.
+One engine, many verticals: the LOVAIC Engine (Detect / Segment / Ground,
+Apache-2.0 / BSD-3) by default, with YOLOv8 kept as a backup a request can ask
+for (engine=yolo). Real detection on uploaded frames + Lost & Found visual
+search + simulated analytics for the dashboards.
 
 Run:  uvicorn main:app --reload --port 8000
 """
@@ -16,11 +18,12 @@ import time
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from app import analytics, lostfound, vision
+from app import engine as lovaic_engine
 
 app = FastAPI(title="LOVAIC Vision Intelligence API", version="1.0.0")
 
@@ -44,6 +47,18 @@ def _startup():
     import make_sample
 
     make_sample.ensure()
+
+    # The warm-up threads below all import transformers at once; its lazy module
+    # loader is not thread-safe ("cannot import name AutoProcessor"), so import
+    # the pieces they need once, here, before any thread starts.
+    try:
+        from transformers import AutoProcessor, CLIPModel, CLIPProcessor  # noqa: F401
+    except Exception as e:  # noqa: BLE001
+        print(f"[startup] transformers pre-import failed: {e}", flush=True)
+
+    # LOVAIC Engine: load Detect + Segment (+ Ground) in the background.
+    if os.getenv("LOVAIC_ENGINE_WARMUP", "1") != "0":
+        lovaic_engine.warmup(ground=os.getenv("LOVAIC_GROUND_WARMUP", "1") != "0")
 
     # Fasal Rakshak: pre-load the crop-diagnosis vision model in the background.
     if os.getenv("LOVAIC_AGRI_WARMUP", "1") != "0":
@@ -73,7 +88,64 @@ def _startup():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "engine": "yolov8n", "modes": sorted(VALID_MODES)}
+    return {"status": "ok", "engine": lovaic_engine.resolve(None), "modes": sorted(VALID_MODES)}
+
+
+# --- Console sign-in ----------------------------------------------------------
+
+@app.post("/api/auth/login")
+async def auth_login(request: Request):
+    from app import auth
+
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    return auth.login(str(body.get("email", "")), str(body.get("password", "")), ip)
+
+
+@app.get("/api/auth/verify")
+def auth_verify(token: str = ""):
+    from app import auth
+
+    p = auth.verify(token)
+    return {"ok": bool(p), **(p or {})}
+
+
+@app.get("/api/engine")
+def engine_info():
+    """The LOVAIC model family, licences and load status (+ the YOLO backup)."""
+    return lovaic_engine.catalogue()
+
+
+@app.post("/api/ground")
+async def ground(
+    file: UploadFile = File(...),
+    prompts: str = Form(...),
+    conf: float = Form(0.3),
+    seg: bool = Form(False),
+    privacy: bool = Form(False),
+):
+    """LOVAIC Ground — open-vocabulary detection. `prompts` = comma-separated
+    things to find ("helmet, plastic bag, stray cow"); no training needed."""
+    raw = await file.read()
+    if len(raw) > 15 * 1024 * 1024:
+        return {"error": "Image too large (max 15 MB)."}
+    items = [p.strip() for p in prompts.split(",") if p.strip()]
+    if not items:
+        return {"error": "Type at least one thing to find."}
+    conf = min(0.9, max(0.15, conf))
+    return vision.ground(raw, items, conf=conf, seg=seg, privacy=privacy)
+
+
+@app.post("/api/compare")
+async def compare(file: UploadFile = File(...), mode: str = Form("general"), conf: float = Form(0.35)):
+    """Run the same image through the LOVAIC Engine and the YOLO backup."""
+    if mode not in VALID_MODES:
+        mode = "general"
+    raw = await file.read()
+    return vision.compare(raw, mode=mode, conf=conf)
 
 
 @app.post("/api/detect")
@@ -85,18 +157,21 @@ async def detect(
     privacy: bool = Form(False),
     classes: str = Form(""),
     gender: bool = Form(False),
+    engine: str = Form(""),
 ):
     """Run real Vision detection and interpret it for the given vertical.
 
     seg=true → pixel-level instance segmentation; privacy=true → blur people;
     classes = comma-separated class whitelist (default: per-mode);
-    gender=true → estimate male/female on detected faces.
+    gender=true → estimate male/female on detected faces;
+    engine = "lovaic" (default) | "yolo" (backup, on client request).
     """
     if mode not in VALID_MODES:
         mode = "general"
     raw = await file.read()
     cls = [c.strip().lower() for c in classes.split(",") if c.strip()] or None
-    return vision.detect(raw, mode=mode, conf=conf, seg=seg, privacy=privacy, classes=cls, gender=gender)
+    return vision.detect(raw, mode=mode, conf=conf, seg=seg, privacy=privacy, classes=cls,
+                         gender=gender, engine=engine or None)
 
 
 # --- Live camera / video stream (RTSP · HLS · HTTP-MJPEG · file · webcam) ---
@@ -215,7 +290,7 @@ def _ffmpeg_proc(url: str) -> subprocess.Popen:
 def _mjpeg(src: str, mode: str, conf: float, count: bool, line: str,
           fid: str | None, seg: bool, privacy: bool, classes: list[str] | None = None,
           line_pos: float = 0.5, roi: tuple[float, float, float, float] | None = None,
-          gender: bool = False):
+          gender: bool = False, engine: str | None = None):
     """Generator yielding annotated MJPEG frames from any source (file/webcam/URL)."""
     boundary = b"--frame\r\nContent-Type: image/jpeg\r\n\r\n"
     resolved = _resolve_source(src)
@@ -244,7 +319,8 @@ def _mjpeg(src: str, mode: str, conf: float, count: bool, line: str,
         if counter is not None and tracker is not None:
             annotated, counts, cents = vision.annotate_tracked(frame, mode, counter, tracker,
                                                                conf=conf, privacy=privacy,
-                                                               classes=classes, gender=gender)
+                                                               classes=classes, gender=gender,
+                                                               engine=engine)
             if fid:
                 sm = vision.stampede_metrics(vision.person_count(counts))
                 STREAM_STATS[fid] = {
@@ -260,7 +336,7 @@ def _mjpeg(src: str, mode: str, conf: float, count: bool, line: str,
         else:
             annotated = vision.annotate_frame(frame, mode=mode, conf=conf,
                                               seg=seg, privacy=privacy, classes=classes,
-                                              gender=gender)
+                                              gender=gender, engine=engine)
         ok2, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 70])
         return (boundary + buf.tobytes() + b"\r\n") if ok2 else None
 
@@ -379,7 +455,7 @@ def _mjpeg(src: str, mode: str, conf: float, count: bool, line: str,
 def stream(src: str, mode: str = "general", conf: float = 0.35,
            count: bool = False, line: str = "horizontal", fid: str | None = None,
            seg: bool = False, privacy: bool = False, classes: str = "",
-           line_pos: float = 0.5, roi: str = "", gender: bool = False):
+           line_pos: float = 0.5, roi: str = "", gender: bool = False, engine: str = ""):
     """Pull a live stream (or looping video/webcam) and return annotated MJPEG.
 
     `src` may be an RTSP/HLS/HTTP video URL, a local file path, or a webcam
@@ -389,7 +465,8 @@ def stream(src: str, mode: str = "general", conf: float = 0.35,
     Set `count=true` for footfall line-crossing counting (IN/OUT/NET) with
     `line` = "horizontal"|"vertical". Pass a `fid` to publish live per-feed
     stats to /api/stream-stats. `classes` (comma-separated) restricts detection
-    (e.g. "person,dog,cat"); default is the per-mode whitelist.
+    (e.g. "person,dog,cat"); default is the per-mode whitelist. `engine` =
+    "lovaic" (default) | "yolo" (backup).
     """
     if mode not in VALID_MODES:
         mode = "general"
@@ -408,7 +485,8 @@ def stream(src: str, mode: str = "general", conf: float = 0.35,
         except ValueError:
             roi_t = None
     return StreamingResponse(
-        _mjpeg(src, mode, conf, count, line, fid, seg, privacy, cls, line_pos, roi_t, gender),
+        _mjpeg(src, mode, conf, count, line, fid, seg, privacy, cls, line_pos, roi_t, gender,
+               engine or None),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
 
@@ -561,9 +639,6 @@ def dustbins():
     return analytics.dustbin_network()
 
 
-@app.get("/api/schemes")
-def schemes(state: str = "Madhya Pradesh", category: str = "all"):
-    return {"schemes": analytics.schemes(state, category)}
 
 
 # --- NVR / IP-camera discovery --------------------------------------------

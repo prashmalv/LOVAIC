@@ -188,30 +188,3 @@ def dustbin_network() -> dict:
         {"zone": "Lake north bank", "reason": "Rising fill trend near water body", "action": "Upgrade to covered bin + weekly audit"},
     ]
     return {"bins": bins, "suggestions": suggestions}
-
-
-def schemes(state: str = "Madhya Pradesh", category: str = "all") -> list[dict]:
-    data = [
-        {"name": "Ladli Behna Yojana", "category": "economic", "state": "Madhya Pradesh",
-         "benefit": "₹1,250/month to eligible women", "eligibility": "Women 21–60, family income < ₹2.5L",
-         "dept": "Women & Child Development"},
-        {"name": "Mukhyamantri Annadoot Yojana", "category": "food", "state": "Madhya Pradesh",
-         "benefit": "Subsidised foodgrain transport & PDS access", "eligibility": "BPL / priority households",
-         "dept": "Food & Civil Supplies"},
-        {"name": "MP Startup Policy Grant", "category": "business", "state": "Madhya Pradesh",
-         "benefit": "Up to ₹18L funding + lease-rent subsidy", "eligibility": "DPIIT-registered startups < 7 yrs",
-         "dept": "MSME"},
-        {"name": "PM Vishwakarma", "category": "business", "state": "All India",
-         "benefit": "₹15k toolkit + ₹1L–₹2L collateral-free loan", "eligibility": "Traditional artisans & craftspeople",
-         "dept": "MSME (Central)"},
-        {"name": "Sambal 2.0", "category": "economic", "state": "Madhya Pradesh",
-         "benefit": "Maternity, education & accident assistance", "eligibility": "Unorganised-sector workers",
-         "dept": "Labour"},
-        {"name": "PM-POSHAN", "category": "food", "state": "All India",
-         "benefit": "Free mid-day meals for schoolchildren", "eligibility": "Govt & aided school students",
-         "dept": "Education (Central)"},
-    ]
-    out = [s for s in data if s["state"] in (state, "All India")]
-    if category != "all":
-        out = [s for s in out if s["category"] == category]
-    return out

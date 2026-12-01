@@ -3,7 +3,7 @@ import { useState } from "react";
 import LiveDetect, { SampleFrame } from "./LiveDetect";
 import { DetectMode } from "@/lib/config";
 
-const ACCENT = "#e4002b";
+const ACCENT = "#f2643b";
 
 // Bundled demo frames (public/samples). See public/samples/CREDITS.md for licenses.
 const S: Record<string, SampleFrame> = {
@@ -15,7 +15,7 @@ const S: Record<string, SampleFrame> = {
   busQueue: { label: "Outdoor queue", url: "/samples/bus-queue.jpg" },
 };
 
-// The six in-restaurant Computer Vision layers from the RLAI × Yum blueprint (Pillar C),
+// The six in-restaurant Computer Vision layers from the RLAI QSR blueprint (Pillar C),
 // each mapped to a LOVAIC detection mode.
 const LAYERS: {
   id: string;
