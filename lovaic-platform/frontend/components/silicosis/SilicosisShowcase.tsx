@@ -5,9 +5,12 @@ import XrayScreening from "./XrayScreening";
 import MethodsPanel from "./MethodsPanel";
 import WorksitePanel from "./WorksitePanel";
 import SilicosisDashboard from "./SilicosisDashboard";
+import FieldTriage from "./field/FieldTriage";
+import { API_BASE } from "@/lib/config";
 
-type Tab = "xray" | "methods" | "site" | "state";
+type Tab = "field" | "xray" | "methods" | "site" | "state";
 const TABS: [Tab, string][] = [
+  ["field", "🏕️ Field camp triage (6 steps)"],
   ["xray", "🩻 X-ray AI screening"],
   ["methods", "🧭 All detection methods"],
   ["site", "⛏️ Worksite prevention"],
@@ -15,7 +18,7 @@ const TABS: [Tab, string][] = [
 ];
 
 export default function SilicosisShowcase() {
-  const [tab, setTab] = useState<Tab>("xray");
+  const [tab, setTab] = useState<Tab>("field");
   const [meta, setMeta] = useState<SilMeta | null>(null);
   const [err, setErr] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -57,6 +60,17 @@ export default function SilicosisShowcase() {
         </div>
       )}
 
+      {tab === "field" && (
+        <>
+          <FieldTriage />
+          <div className="text-xs p-3 rounded-xl" style={{ background: "var(--surface-2)", color: "var(--text-dim)" }}>
+            📴 <b>Offline camps:</b> the same workflow runs on a tablet with no network —{" "}
+            <a href="/silicoscreen/field-app.html" target="_blank" rel="noreferrer" style={{ color: "#ff8a4c" }}>open the offline field app</a>{" "}
+            (save it to the device). Under Camp dashboard → Settings set the sync server to{" "}
+            <code>{API_BASE}/api/silicosis/field/sync</code> and its records flow into this registry.
+          </div>
+        </>
+      )}
       {tab === "xray" && <XrayScreening meta={meta} />}
       {tab === "methods" && <MethodsPanel meta={meta} />}
       {tab === "site" && <WorksitePanel meta={meta} />}

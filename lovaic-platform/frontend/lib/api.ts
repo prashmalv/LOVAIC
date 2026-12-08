@@ -752,3 +752,85 @@ export async function compareEngines(file: File | Blob, mode: DetectMode): Promi
   if (!res.ok) throw new Error(`Compare failed (${res.status})`);
   return res.json();
 }
+
+// --- SilicoScreen field-camp triage (6-step pipeline) ------------------------
+
+export interface FieldExposure {
+  site: string; job: string; years: number | null; hours: number | null; dry: boolean; mask: string;
+  camera?: { dust: number; ppe: number | null; source: string } | null;
+}
+export interface FieldAcoustic { index: number; source: string; events: number; snr?: number; label?: string }
+export interface FieldResult {
+  score: number; tier: "High" | "Borderline" | "Low"; tb: boolean; refer: boolean;
+  parts: [string, number | null, number][]; why: string[]; confidence: string; next_action: string;
+}
+export interface FieldCertainty { silicosis: number; tb: number | null; prior?: number; xray_ai?: number; basis: string }
+export interface FieldBoard {
+  ilo: string; lo: string; naat: string; tbx: boolean; dx: string; date: string;
+  certainty?: FieldCertainty; ai_agreement?: string | null;
+  ai?: { id: string; silicosis_prob: number; band: { code: string; label: string }; tb_flag: boolean } | null;
+}
+export interface FieldRecord {
+  id: string; wid: string; name: string; age: number | null; sex: "M" | "F"; height: number | null;
+  weight: number | null; phone: string; village: string; smoker: boolean; mmrc: number;
+  cough2w: boolean; fever: boolean; sweats: boolean; wtloss: boolean; hemo: boolean; chest: boolean;
+  exposure: FieldExposure;
+  spiro: { fev1: number | null; fvc: number | null; pef?: number | null; blows: number };
+  acoustic: FieldAcoustic | null;
+  date: string; demo?: boolean; source?: string;
+  result?: FieldResult; asha?: { status: string }; board?: FieldBoard;
+}
+export interface FieldSpiro {
+  ratio: number; fvc_pct: number | null; fev1_pct: number | null; pattern: string;
+  pred: { fev1: number; fvc: number } | null;
+}
+export interface FieldMeta {
+  sites: { id: string; name: string; dust: number | null; ppe: number | null }[];
+  jobs: { id: string; name: string }[];
+  mmrc: string[];
+  asha_status: string[];
+  wellness: Record<"Low" | "Borderline" | "High", [string, string, string][]>;
+  eth_adj: number;
+  hear: boolean;
+}
+export interface FieldDashboardData {
+  screened: number; tiers: Record<string, number>; referred: number; tb: number; confirmed: number;
+  xray_saved_pct: number; asha: Record<string, number>; demo_records: number;
+  by_site: { site: string; screened: number; dust: number; ppe: number; mean_score: number | null }[];
+}
+
+async function fjson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, init);
+  if (!res.ok) throw new Error(`${path} failed (${res.status})`);
+  return res.json();
+}
+const jpost = (body: unknown): RequestInit => ({
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+export const fieldMeta = () => fjson<FieldMeta>("/api/silicosis/field/meta");
+export const fieldScore = (r: FieldRecord) =>
+  fjson<{ result: FieldResult; spiro: FieldSpiro | null; predicted: { fev1: number; fvc: number } | null;
+    history: { id: string; date: string; name: string; score: number; tier: string }[] }>(
+    "/api/silicosis/field/score", jpost(r));
+export const fieldRecords = () => fjson<{ records: FieldRecord[] }>("/api/silicosis/field/records");
+export const fieldSave = (r: FieldRecord) => fjson<FieldRecord>("/api/silicosis/field/records", jpost(r));
+export const fieldAsha = (id: string, status: string) => fjson<FieldRecord>("/api/silicosis/field/asha", jpost({ id, status }));
+export const fieldAshaPayload = () => fjson<unknown[]>("/api/silicosis/field/asha-payload");
+export const fieldDashboard = () => fjson<FieldDashboardData>("/api/silicosis/field/dashboard");
+export const fieldDemo = (action: "clear" | "reseed") => fjson<unknown>("/api/silicosis/field/demo", jpost({ action }));
+export const fieldHear = (clips: number[][]) =>
+  fjson<{ n_clips?: number; dim?: number; probability?: number; error?: string }>("/api/silicosis/field/hear", jpost({ clips }));
+
+export async function fieldBoard(form: {
+  id: string; ilo: string; lo: string; naat: string; tbx: boolean; file?: Blob | null;
+}): Promise<{ record: FieldRecord; xray_ai: SilResult | null }> {
+  const fd = new FormData();
+  fd.append("id", form.id);
+  fd.append("ilo", form.ilo);
+  fd.append("lo", form.lo);
+  fd.append("naat", form.naat);
+  fd.append("tbx", form.tbx ? "true" : "false");
+  if (form.file) fd.append("file", form.file, "xray.jpg");
+  return fjson("/api/silicosis/field/board", { method: "POST", body: fd });
+}

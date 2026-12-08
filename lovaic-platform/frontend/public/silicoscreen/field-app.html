@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SilicoScreen Field Triage</title>
+<meta name="claude:search" content="An offline field-camp triage tool for occupational lung disease screening. A health worker registers a worker, records a cough for acoustic analysis, enters spirometry and dust exposure, and gets an explainable risk score, registry flag, outreach worklist, X-ray confirmation step and a breathing-exercise wellness plan. Stone-grey and brick-red working app with tabs, spectrogram and score gauge.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, calm, a field instrument for health workers and officials
+   IDEA: a Pneumoconiosis Board case sheet + camp register, ruled and stamped
+   PICTURE: the live risk gauge and cough spectrogram are the picture
+   COLOUR and TYPE: stone, black, brick accent, white panels; Schibsted Grotesk
+   LAYOUT: tab bar, working area left, sticky live-score card right, stacks on phone */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141414,#ecebe7);--mut:light-dark(#5b5853,#a9a59e);--pan:light-dark(#ffffff,#22201d);--line:light-dark(#cfcac2,#3a3733);--acc:#c8371e;--acc2:light-dark(#8f2412,#ff7a5c);--ok:light-dark(#2f6b3a,#7fcf8c);--warn:light-dark(#9a6a00,#f2c14e);--hi:light-dark(#b3261e,#ff8a7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0 0 .4em;text-wrap:balance}h2{font-size:24px}h3{font-size:18px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--ink);background:var(--pan);cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--pan)}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:12px}label>input,label>select{margin-top:4px;color:var(--ink)}
+.small{font-size:13px;color:var(--mut)}.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap}
+.t-High{background:var(--hi);color:#fff}.t-Borderline{background:var(--warn);color:#141414}.t-Low{background:var(--ok);color:#fff}.t-TB{background:#141414;color:#fff;outline:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--ink);color:var(--bg);padding:14px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+header h1{font-size:22px;margin:0}header .sub{font-size:13px;opacity:.75}
+.net{display:flex;gap:8px;align-items:center;font-size:13px;flex-wrap:wrap}.net b{padding:3px 10px;border-radius:99px;border:1px solid currentColor}
+nav{display:flex;gap:4px;overflow-x:auto;background:var(--pan);border-bottom:1px solid var(--line);padding:0 max(4vw,16px)}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;white-space:nowrap;flex:none;color:var(--mut)}
+nav button[aria-current=true]{border-color:var(--acc);color:var(--ink);font-weight:700}
+main{max-width:1240px;margin:0 auto;padding:20px max(4vw,16px) 60px}
+.demo{font-size:13px;color:var(--mut);margin:0 0 14px}
+</style>
+<header>
+  <div><h1>SilicoScreen <span style="color:var(--acc)">·</span> Field Triage</h1><div class="sub">RLAI · Early detection of silicosis at field-camp level · works offline</div></div>
+  <div class="net"><b id="netState">Offline-ready</b><b id="queueState">0 to sync</b></div>
+</header>
+<nav id="nav"></nav>
+<main><p class="demo" id="demoNote"></p><div id="view"></div></main>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:20px}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}.steps button{min-height:36px;padding:4px 12px;font-size:14px;border-color:var(--line)}
+.steps button[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.steps button.done{border-color:var(--ok)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 14px}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin-bottom:10px}.chk input{width:22px;min-height:22px;flex:none}
+.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.live{position:sticky;top:12px}
+.gauge{height:18px;border-radius:9px;background:linear-gradient(90deg,var(--ok) 0 35%,var(--warn) 35% 60%,var(--hi) 60%);position:relative;margin:10px 0 4px}
+.gauge i{position:absolute;top:-6px;width:4px;height:30px;background:var(--ink);border-radius:2px;transition:left .4s}
+.big{font-size:52px;font-weight:700;line-height:1}
+.parts div{display:grid;grid-template-columns:96px minmax(0,1fr) 66px;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar span{display:block;height:100%;background:var(--acc)}
+.why{margin:10px 0 0;padding-left:18px;font-size:14px}.why li{margin:3px 0}
+.fig{position:relative;height:120px;background:#0f0e0d;border-radius:8px;overflow:hidden;margin:10px 0}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig.spec{height:150px}.figlab{position:absolute;left:8px;top:6px;font-size:12px;color:#ddd;background:#0009;padding:1px 6px;border-radius:4px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:500}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.kpi{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:14px}.kpi b{display:block;font-size:34px;line-height:1.1}
+.note{border-left:4px solid var(--acc);padding:8px 12px;background:var(--pan);font-size:14px;margin:12px 0}
+.tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.breath{width:180px;height:180px;border-radius:50%;margin:16px auto;background:radial-gradient(circle,var(--acc) 0 40%,transparent 41%);border:2px solid var(--acc);display:grid;place-items:center;font-weight:700;transition:transform 2s ease-in-out}
+.msg{min-height:22px;font-size:14px;color:var(--acc2);margin-top:6px}
+pre{white-space:pre-wrap;font-size:12px;background:var(--bg);padding:10px;border-radius:6px;max-height:260px;overflow:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}.big{font-size:40px}}
+</style>
+<div id="modal" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const r1=x=>Math.round(x*10)/10;
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ---------- reference data ---------- */
+const SITES=[
+ {id:'S1',name:'Site A · Sandstone quarry, Jodhpur dist.',dust:78,ppe:34},
+ {id:'S2',name:'Site B · Stone carving cluster, Karauli dist.',dust:64,ppe:48},
+ {id:'S3',name:'Site C · Stone crusher unit, Bhilwara dist.',dust:86,ppe:22},
+ {id:'S4',name:'Site D · Marble polishing unit, Rajsamand dist.',dust:41,ppe:71},
+ {id:'NA',name:'Not linked to a camera site',dust:null,ppe:null}];
+const JOBS=[['quarry','Sandstone mining / quarrying',1.0],['cutting','Stone cutting, carving, dressing',1.0],['crusher','Stone crushing unit',1.1],['blasting','Sand blasting / construction',1.0],['polish','Marble / granite polishing',0.8],['other','Other dusty work',0.5]];
+const MMRC=['0 · Breathless only with strenuous exercise','1 · Short of breath hurrying or walking uphill','2 · Walks slower than peers / stops for breath','3 · Stops for breath after ~100 m','4 · Too breathless to leave house'];
+
+let settings=Object.assign({hear:'',sync:'',eth:0.9},LS.get('silico_set_v1',{}));
+let DB=LS.get('silico_db_v1',null);
+
+/* ---------- scoring engine (explainable, points-based) ---------- */
+function predicted(r){const a=+r.age,h=+r.height;if(!(a>=18&&h>=120))return null;const m=r.sex!=='F';let fev1,fvc;
+ if(m){fev1=0.5536-0.01303*a-0.000172*a*a+0.00014098*h*h;fvc=-0.1933+0.00064*a-0.000269*a*a+0.00018642*h*h}
+ else{fev1=0.4333-0.00361*a-0.000194*a*a+0.00011496*h*h;fvc=-0.3560+0.01870*a-0.000382*a*a+0.00014815*h*h}
+ const f=+settings.eth||0.9;return{fev1:fev1*f,fvc:fvc*f}}
+function spiroEval(r){const s=r.spiro||{};if(!(s.fev1>0&&s.fvc>0))return null;const p=predicted(r),ratio=s.fev1/s.fvc;
+ const fvcPct=p?100*s.fvc/p.fvc:null,fev1Pct=p?100*s.fev1/p.fev1:null;const obs=ratio<0.70,res=fvcPct!=null&&fvcPct<80;
+ return{ratio,fvcPct,fev1Pct,pred:p,pattern:obs&&res?'Mixed':obs?'Obstructive':res?'Restrictive pattern':'Within normal limits'}}
+function score(r){
+ const parts=[],why=[];let tb=false;
+ const e=r.exposure||{},job=JOBS.find(j=>j[0]===e.job)||JOBS[5],y=+e.years||0;
+ let ex=(y<2?0:y<5?8:y<10?15:y<20?22:28)*job[2];
+ if(y>=2)why.push(`${y} yrs silica exposure (${job[1].toLowerCase()})`);
+ if(e.dry){ex+=4;why.push('Dry drilling / cutting without water')}
+ if(e.mask==='never'){ex+=4;why.push('Never uses a mask')}else if(e.mask==='sometimes')ex+=2;
+ if(+e.hours>8)ex+=2;
+ const site=SITES.find(s=>s.id===e.site);
+ if(site&&site.dust!=null){ex+=site.dust*0.05;if(site.dust>=70)why.push(`Camera dust index ${site.dust}/100 at worksite`);if(site.ppe<50){ex+=2;why.push(`Only ${site.ppe}% PPE compliance seen on camera`)}}
+ ex=Math.min(35,ex);parts.push(['Exposure',ex,35]);
+ let sy=[0,1,3,5,6][+r.mmrc||0];if(+r.mmrc>=2)why.push(`Breathlessness mMRC grade ${r.mmrc}`);
+ if(r.cough2w){sy+=3;why.push('Cough for 2 weeks or more')}if(r.wtloss)sy+=2;if(r.chest)sy+=2;if(r.hemo)sy+=2;
+ if(r.cough2w||r.fever||r.sweats||r.wtloss||r.hemo)tb=true;
+ sy=Math.min(15,sy);parts.push(['Symptoms',sy,15]);
+ const sp=spiroEval(r);let spPts=null;
+ if(sp){spPts=0;if(sp.fvcPct!=null){spPts=sp.fvcPct>=80?0:sp.fvcPct>=70?10:sp.fvcPct>=60?18:25;if(sp.fvcPct<80)why.push(`FVC ${Math.round(sp.fvcPct)}% of predicted (${sp.pattern.toLowerCase()})`)}
+  if(sp.ratio<0.70){spPts+=5;why.push(`FEV1/FVC ${sp.ratio.toFixed(2)} (airflow obstruction)`)}spPts=Math.min(30,spPts);parts.push(['Spirometry',spPts,30])}
+ else parts.push(['Spirometry',null,30]);
+ const ac=r.acoustic;let acPts=null;
+ if(ac&&ac.index!=null){acPts=ac.index*20;if(ac.index>=0.5)why.push(`Abnormal cough acoustics (index ${ac.index.toFixed(2)})`);parts.push(['Cough audio',acPts,20])}
+ else parts.push(['Cough audio',null,20]);
+ let got=0,max=0;parts.forEach(p=>{if(p[1]!=null){got+=p[1];max+=p[2]}});
+ let s=Math.round(100*got/max);
+ if(sp&&sp.fvcPct!=null&&sp.fvcPct<60&&y>=3){s=Math.max(s,60);why.push('Override: severe restriction with exposure history')}
+ if(r.smoker&&s>=20)why.push('Smoker / bidi user (adds TB & COPD risk)');
+ const tier=s>=60?'High':s>=35?'Borderline':'Low';
+ const refer=tier==='High'||tb||(tier==='Borderline'&&y>=10);
+ const done=parts.filter(p=>p[1]!=null).length;
+ return{score:s,tier,tb,refer,parts,why,confidence:done===4?'All 4 data points':`${done} of 4 data points`}}
+
+/* ---------- demo registry ---------- */
+function seed(){
+ const T=[['Ramesh Meghwal',46,'M',164,'S1','quarry',18,true,'never',3,1,1,0,2.31,3.02,.72],['Sita Devi',38,'F',152,'S2','cutting',9,false,'sometimes',1,0,0,0,2.21,2.62,.31],['Mohan Lal',52,'M',160,'S3','crusher',24,true,'never',3,1,1,1,1.62,2.18,.81],['Bhanwar Singh',29,'M',170,'S1','quarry',4,true,'sometimes',0,0,0,0,3.61,4.30,.22],['Kailash Bhil',41,'M',166,'S3','crusher',12,true,'never',2,0,0,1,2.52,3.05,.58],['Geeta Bai',35,'F',150,'S2','cutting',7,false,'sometimes',1,0,0,0,2.38,2.80,.28],['Suresh Kumar',33,'M',168,'S4','polish',6,false,'always',0,0,0,0,3.52,4.15,.18],['Hari Ram',57,'M',158,'S1','quarry',30,true,'never',4,1,1,1,1.31,1.95,.88],['Pappu Gurjar',26,'M',172,'S4','polish',3,false,'always',0,0,0,0,3.95,4.60,.15],['Laxmi Devi',44,'F',149,'S2','cutting',15,true,'sometimes',2,1,0,0,1.82,2.21,.55],['Dinesh Saini',39,'M',165,'S3','crusher',11,true,'sometimes',1,0,0,0,2.95,3.48,.42],['Bheru Lal',48,'M',162,'S1','quarry',20,true,'never',2,0,1,0,2.10,2.55,.63],['Kamla Devi',31,'F',154,'S4','polish',5,false,'always',0,0,0,0,2.70,3.15,.20],['Shankar Bairwa',50,'M',163,'S3','crusher',22,true,'never',3,1,1,1,1.75,2.30,.74]];
+ const st=['Pending','Contacted','Scheduled at Board','X-ray done'];
+ return T.map((t,i)=>{const r={id:'D'+(i+1),wid:'RJ-'+(31040+i*7),demo:true,date:today(),name:t[0],age:t[1],sex:t[2],height:t[3],weight:55,phone:'98'+String(28000000+i*3511).slice(0,8),village:['Kaliberi','Masuria','Sursagar','Hindaun','Karauli'][i%5],smoker:i%3===0,
+  exposure:{site:t[4],job:t[5],years:t[6],dry:t[7],mask:t[8],hours:9},mmrc:t[9],cough2w:!!t[10],wtloss:!!t[11],sweats:!!t[12],fever:false,hemo:false,chest:t[9]>=2,
+  spiro:{fev1:t[13],fvc:t[14],blows:3},acoustic:{index:t[15],source:'demo',events:3}};r.result=score(r);r.synced=i<10;r.asha={status:r.result.refer?st[i%4]:'—'};
+  if(i===2)r.board={ilo:'2/2',naat:'neg',dx:'Silicosis consistent (ILO 2/2) — recommend certification'};if(i===7)r.board={ilo:'3/3',naat:'pos',dx:'Silico-tuberculosis — start TB treatment now; certify silicosis'};return r})}
+if(!DB){DB={records:seed()};LS.set('silico_db_v1',DB)}
+const save=()=>{LS.set('silico_db_v1',DB);paintNet()};
+
+/* ---------- app state ---------- */
+let tab='screen',step=0,cur=blank(),lastAudio=null;
+function blank(){return{id:'R'+Date.now(),wid:'',name:'',age:null,sex:'M',height:null,weight:null,phone:'',village:'',smoker:false,mmrc:0,cough2w:false,fever:false,sweats:false,wtloss:false,hemo:false,chest:false,exposure:{site:'S1',job:'quarry',years:null,hours:8,dry:false,mask:'sometimes'},spiro:{fev1:null,fvc:null,pef:null,blows:3},acoustic:null,date:today()}}
+const TABS=[['screen','1 · Camp screening'],['registry','2 · Registry & flags'],['asha','3 · ASHA worklist'],['board','4 · Board X-ray'],['well','5 · Wellness'],['dash','6 · Camp dashboard']];
+const STEPS=['Worker','Symptoms','Cough audio','Spirometer','Exposure','Result'];
+
+function paintNet(){const q=DB.records.filter(r=>!r.synced).length;$('#queueState').textContent=q+' record'+(q===1?'':'s')+' to sync';$('#netState').textContent=navigator.onLine?'Online':'Offline — saving on device'}
+addEventListener('online',paintNet);addEventListener('offline',paintNet);
+function nav(){$('#nav').innerHTML=TABS.map(t=>`<button data-tab="${t[0]}" aria-current="${tab===t[0]}">${t[1]}</button>`).join('');
+ $('#demoNote').textContent=DB.records.some(r=>r.demo)?'Includes 14 sample worker records and 4 sample camera sites for the demo. Clear them under Camp dashboard → Settings.':''}
+function go(t){tab=t;nav();render();scrollTo(0,0)}
+
+/* ---------- 1. screening wizard ---------- */
+const inp=(k,lab,type='text',extra='')=>{const v=k.split('.').reduce((o,p)=>o?.[p],cur);return`<label>${lab}<input data-k="${k}" type="${type}" value="${esc(v??'')}" ${extra}></label>`};
+const chk=(k,lab)=>{const v=k.split('.').reduce((o,p)=>o?.[p],cur);return`<label class="chk"><input type="checkbox" data-k="${k}" ${v?'checked':''}>${lab}</label>`};
+const sel=(k,lab,opts)=>{const v=k.split('.').reduce((o,p)=>o?.[p],cur);return`<label>${lab}<select data-k="${k}">${opts.map(o=>`<option value="${esc(o[0])}" ${String(v)===String(o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`};
+function stepHTML(){
+ if(step===0)return`<h2>Worker registration</h2><p class="small">Linked to the state registry by Worker ID or mobile number.</p>
+  <div class="row">${inp('name','Full name')}${inp('wid','Worker / registry ID','text','placeholder="e.g. RJ-31040"')}${inp('phone','Mobile','tel')}${inp('village','Village / town')}</div>
+  <div class="row">${inp('age','Age (years)','number','min="18" max="90"')}${sel('sex','Sex',[['M','Male'],['F','Female']])}${inp('height','Height (cm)','number')}${inp('weight','Weight (kg)','number')}</div>
+  ${chk('smoker','Smokes cigarettes / bidi')}<div id="match" class="note" hidden></div>`;
+ if(step===1)return`<h2>Symptoms</h2>${sel('mmrc','Breathlessness (mMRC scale)',MMRC.map((m,i)=>[i,m]))}
+  <h3>TB symptom screen (NTEP)</h3><p class="small">Silicosis raises TB risk several-fold. Any one of these makes the worker presumptive TB.</p>
+  ${chk('cough2w','Cough for 2 weeks or more')}${chk('fever','Fever')}${chk('sweats','Night sweats')}${chk('wtloss','Weight loss')}${chk('hemo','Blood in sputum')}
+  <h3>Other</h3>${chk('chest','Chest tightness / pain')}`;
+ if(step===2)return`<h2>Step 1 · Acoustic triage</h2><p class="small">Ask the worker to cough 3 times, 1–2 seconds apart, about 30 cm from the phone. Takes 8 seconds.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="p" data-act="rec" id="recBtn">● Record 8 s cough</button><label style="margin:0"><span class="small">or upload a recording</span><input type="file" accept="audio/*" id="audFile"></label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button data-act="synth" data-wet="0">Synthetic sample: dry cough</button><button data-act="synth" data-wet="1">Synthetic sample: wet cough</button></div>
+  <div class="msg" id="recMsg"></div>
+  <div class="fig"><canvas id="wave"></canvas><span class="figlab">Waveform</span></div>
+  <div class="fig spec"><canvas id="spec"></canvas><span class="figlab">Spectrogram 0–4 kHz · detected coughs boxed</span></div>
+  <div id="acRes">${acousticTable()}</div>
+  <div class="note">HeAR mode: when a HeAR server address is set in Settings, each detected cough is sent as a 2-second, 16 kHz clip to Google's Health Acoustic Representations model, and the trained classifier's probability replaces the rule-based index. Current engine: <b>${settings.hear?'HeAR server at '+esc(settings.hear):'on-device rule-based acoustic index v0'}</b>.</div>`;
+ if(step===3){const sp=spiroEval(cur),p=predicted(cur);return`<h2>Step 2 · Spirometry</h2><p class="small">Best of 3 acceptable blows from any portable spirometer. Works alone, and combines with exposure data.</p>
+  <div class="row">${inp('spiro.fev1','FEV1 (litres)','number','step="0.01"')}${inp('spiro.fvc','FVC (litres)','number','step="0.01"')}${inp('spiro.pef','PEF (L/min, optional)','number')}${sel('spiro.blows','Acceptable blows',[[3,'3 (good)'],[2,'2'],[1,'1 (repeat later)']])}</div>
+  <button data-act="bt">Pair a Bluetooth spirometer</button><div class="msg" id="btMsg"></div>
+  <div id="spiroOut">${spiroCard(sp,p)}</div>`}
+ if(step===4){const s=SITES.find(x=>x.id===cur.exposure.site);return`<h2>Step 3 · Exposure</h2>
+  <div class="row">${sel('exposure.job','Work type',JOBS.map(j=>[j[0],j[1]]))}${inp('exposure.years','Years in dusty work','number','min="0" max="60"')}${inp('exposure.hours','Hours per day','number')}${sel('exposure.mask','Mask use',[['never','Never'],['sometimes','Sometimes / cloth'],['always','Always, N95']])}</div>
+  ${chk('exposure.dry','Dry drilling or cutting (no water spray)')}
+  ${sel('exposure.site','Worksite (LOVAIC CCTV analytics)',SITES.map(s=>[s.id,s.name]))}
+  <div id="siteBox">${siteCard(s)}</div>`}
+ const R=score(cur);return`<h2>Step 4 · Result & registry flag</h2>${resultBlock(R)}
+  <div class="actions" style="border:0;padding:0"><button class="p" data-act="saveRec">Save to registry & send to ASHA</button><button data-act="newRec">Start next worker</button></div><div class="msg" id="saveMsg"></div>`}
+function siteCard(s){if(!s||s.dust==null)return'<p class="small">No camera data. Exposure is scored from the questionnaire alone.</p>';
+ return`<div class="card" style="padding:14px"><b>${esc(s.name)}</b> <span class="small">· sample camera feed, last 30 days</span>
+ <div class="parts"><div><span>Dust index</span><div class="bar"><span style="width:${s.dust}%"></span></div><span class="n">${s.dust}/100</span></div>
+ <div><span>Mask / PPE seen</span><div class="bar"><span style="width:${s.ppe}%;background:var(--ok)"></span></div><span class="n">${s.ppe}%</span></div></div>
+ <p class="small" style="margin:0">LOVAIC computes these from CCTV: visible dust plumes per hour, and the share of workers detected wearing masks.</p></div>`}
+function spiroCard(sp,p){if(!sp)return`<p class="small">${p?`Predicted for this worker: FEV1 ${p.fev1.toFixed(2)} L, FVC ${p.fvc.toFixed(2)} L.`:'Enter age, sex and height in Worker to get predicted values.'} Enter FEV1 and FVC to interpret.</p>`;
+ return`<table class="stack"><thead><tr><th></th><th class="n">Measured</th><th class="n">Predicted</th><th class="n">% pred</th></tr></thead><tbody>
+ <tr><td>FEV1</td><td class="n">${(+cur.spiro.fev1).toFixed(2)} L</td><td class="n">${p?p.fev1.toFixed(2)+' L':'—'}</td><td class="n">${sp.fev1Pct?Math.round(sp.fev1Pct)+'%':'—'}</td></tr>
+ <tr><td>FVC</td><td class="n">${(+cur.spiro.fvc).toFixed(2)} L</td><td class="n">${p?p.fvc.toFixed(2)+' L':'—'}</td><td class="n">${sp.fvcPct?Math.round(sp.fvcPct)+'%':'—'}</td></tr>
+ <tr><td>FEV1/FVC</td><td class="n">${sp.ratio.toFixed(2)}</td><td class="n">≥ 0.70</td><td></td></tr></tbody></table>
+ <p><b>Interpretation:</b> ${esc(sp.pattern)}${sp.pattern.startsWith('Restrictive')||sp.pattern==='Mixed'?' — the typical silicosis pattern; flag for X-ray.':''}</p>
+ <p class="small">Predicted values: Hankinson equations × ${settings.eth} ethnic adjustment (change in Settings). Swap in Indian reference equations before field use.</p>`}
+function resultBlock(R){return`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="big">${R.score}</div><div><span class="pill t-${R.tier}">${R.tier} risk</span> ${R.tb?'<span class="pill t-TB">Presumptive TB</span>':''}<div class="small">${R.confidence}</div></div></div>
+ <div class="gauge"><i style="left:calc(${R.score}% - 2px)"></i></div><div class="small" style="display:flex;justify-content:space-between"><span>0 Low</span><span>35 Borderline</span><span>60 High</span><span>100</span></div>
+ <div class="parts" style="margin-top:12px">${R.parts.map(p=>`<div><span>${p[0]}</span><div class="bar"><span style="width:${p[1]==null?0:100*p[1]/p[2]}%"></span></div><span class="n" style="white-space:nowrap">${p[1]==null?'not done':Math.round(p[1])+'/'+p[2]}</span></div>`).join('')}</div>
+ ${R.why.length?`<ul class="why">${R.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:'<p class="small">No major risk factors found.</p>'}
+ <div class="note"><b>Next action:</b> ${esc(nextAction(R))}</div>`}
+function nextAction(R){const a=[];if(R.tb)a.push('Collect sputum for NAAT (TrueNat/CBNAAT) today');
+ if(R.refer)a.push('Refer to Pneumoconiosis Board facility for chest X-ray — ASHA to arrange visit');
+ if(R.tier==='Borderline')a.push('Enrol in wellness programme, repeat spirometry in 3 months');
+ if(R.tier==='Low'&&!R.tb)a.push('Prevention advice, rescreen at next annual camp');return a.join('. ')+'.'}
+
+function liveCard(){const R=score(cur);return`<div class="card live"><h3>Live risk score</h3>${resultBlock(R)}</div>`}
+function renderScreen(){$('#view').innerHTML=`<div class="grid"><div class="card"><div class="steps">${STEPS.map((s,i)=>`<button data-step="${i}" aria-current="${i===step}">${i+1}. ${s}</button>`).join('')}</div>
+ <div id="stepBody">${stepHTML()}</div><div class="actions"><button data-act="prev" ${step===0?'disabled':''}>← Back</button>${step<5?'<button class="p" data-act="next">Next →</button>':''}</div></div><div id="live">${step<5?liveCard():'<div class="card"><h3>Saved records go to</h3><p style="font-size:15px">Registry → ASHA worklist → Board X-ray. Everything is stored on this device first and synced when the network returns.</p></div>'}</div></div>`;
+ if(step===2){drawAudio();const f=$('#audFile');f&&f.addEventListener('change',fileAudio)}if(step===0)checkMatch()}
+function refreshLive(){$('#live')&&step<5&&($('#live').innerHTML=liveCard());if(step===3&&$('#spiroOut'))$('#spiroOut').innerHTML=spiroCard(spiroEval(cur),predicted(cur));
+ if(step===4&&$('#siteBox'))$('#siteBox').innerHTML=siteCard(SITES.find(x=>x.id===cur.exposure.site));if(step===0)checkMatch()}
+function checkMatch(){const m=$('#match');if(!m)return;const w=(cur.wid||'').trim().toLowerCase(),p=(cur.phone||'').trim();
+ const prev=DB.records.filter(r=>r.id!==cur.id&&((w&&String(r.wid).toLowerCase()===w)||(p.length>=10&&r.phone===p)));
+ if(prev.length){const l=prev[prev.length-1];m.hidden=false;m.innerHTML=`<b>Registry match:</b> ${esc(l.name)} · ${prev.length} earlier screening(s). Last score <b>${l.result.score}</b> (${esc(l.result.tier)}) on ${esc(l.date)}. This visit will be added to the same worker's history.`}else m.hidden=true}
+
+/* ---------- acoustic engine ---------- */
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+ for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const ur=re[i+k],ui=im[i+k],vr=re[i+k+len/2]*cr-im[i+k+len/2]*ci,vi=re[i+k+len/2]*ci+im[i+k+len/2]*cr;re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
+function resample(x,sr,to){if(sr===to)return x;const r=sr/to,w=Math.max(1,Math.round(r)),n=Math.floor(x.length/r),y=new Float32Array(n);
+ for(let i=0;i<n;i++){const c=Math.floor(i*r);let s=0,k=0;for(let j=c;j<c+w&&j<x.length;j++){s+=x[j];k++}y[i]=k?s/k:0}return y}
+function analyze(raw,sr){
+ const x=resample(raw,sr,16000),SR=16000,N=512,W=400,H=160,nF=Math.max(0,Math.floor((x.length-W)/H)),win=new Float64Array(W).map((_,i)=>0.5-0.5*Math.cos(2*Math.PI*i/(W-1)));
+ const db=new Float64Array(nF),cen=new Float64Array(nF),flat=new Float64Array(nF),low=new Float64Array(nF),en=new Float64Array(nF),spec=[];let clip=0;
+ for(let i=0;i<x.length;i++)if(Math.abs(x[i])>0.98)clip++;
+ for(let f=0;f<nF;f++){const re=new Float64Array(N),im=new Float64Array(N);let e=0;for(let i=0;i<W;i++){const v=x[f*H+i];e+=v*v;re[i]=v*win[i]}
+  fft(re,im);const mag=new Float32Array(N/2);let ps=0,cs=0,lg=0,lo=0;
+  for(let k=1;k<N/2;k++){const p=re[k]*re[k]+im[k]*im[k]+1e-12;mag[k]=p;ps+=p;cs+=p*k*SR/N;lg+=Math.log(p);if(k*SR/N<1000)lo+=p}
+  spec.push(mag);en[f]=e/W;db[f]=10*Math.log10(e/W+1e-10);cen[f]=cs/ps;flat[f]=Math.exp(lg/(N/2-1))/(ps/(N/2-1));low[f]=lo/ps}
+ const sorted=[...db].sort((a,b)=>a-b),floor=sorted[Math.floor(nF*0.2)]??-100,peak=sorted[nF-1]??-100,snr=peak-floor;
+ const thr=Math.max(floor+12,peak-35);let ev=[],on=-1,gap=0;
+ for(let f=0;f<nF;f++){if(db[f]>thr){if(on<0)on=f;gap=0}else if(on>=0){gap++;if(gap>8){ev.push([on,f-gap]);on=-1;gap=0}}}
+ if(on>=0)ev.push([on,nF-1]);
+ ev=ev.filter(([a,b])=>b-a>=12&&b-a<=120).slice(0,10);
+ if(snr<10)ev=[];
+ const events=ev.map(([a,b])=>{let tot=0,pk=a,cw=0,fl=0,lw=0;for(let f=a;f<=b;f++){tot+=en[f];if(en[f]>en[pk])pk=f;cw+=cen[f]*en[f];fl+=flat[f]*en[f];lw+=low[f]*en[f]}
+  let tail=0;for(let f=pk+10;f<=b;f++)tail+=en[f];
+  return{a,b,dur:(b-a+1)*10,centroid:cw/tot,flat:fl/tot,low:lw/tot,tail:tail/tot}});
+ const ix=events.map(e=>0.3*clamp((e.dur-300)/500,0,1)+0.3*clamp((e.tail-0.15)/0.35,0,1)+0.2*clamp((e.low-0.35)/0.35,0,1)+0.2*clamp(((1-e.flat)-0.6)/0.3,0,1));
+ const index=ix.length?ix.reduce((s,v)=>s+v,0)/ix.length:null;
+ return{x,SR,spec,events,eventIx:ix,index,snr,clip:clip/x.length,nF}}
+async function heAR(res){if(!settings.hear||!res.events.length)return null;
+ const clips=res.events.map(e=>{const c=new Float32Array(32000),mid=Math.round((e.a+e.b)/2*160),st=Math.max(0,mid-16000);for(let i=0;i<32000;i++)c[i]=res.x[st+i]||0;return Array.from(c,v=>Math.round(v*1e4)/1e4)});
+ const r=await fetch(settings.hear.replace(/\/$/,'')+'/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sample_rate:16000,clips})});
+ if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function finishAudio(raw,sr,label){const msg=$('#recMsg');const res=analyze(raw,sr);lastAudio=res;
+ let src='On-device rule-based index v0',idx=res.index;
+ if(settings.hear&&res.events.length){try{msg.textContent='Sending clips to HeAR server…';const h=await heAR(res);if(h&&typeof h.probability==='number'){idx=h.probability;src=`HeAR embeddings (${h.n_clips}×${h.dim}) + classifier`}else if(h)src=`HeAR embeddings received (${h.n_clips}×${h.dim}); no classifier trained yet — rule-based index used`}catch(e){src='HeAR server unreachable ('+e.message+') — rule-based index used'}}
+ cur.acoustic=res.events.length?{index:idx,source:src,events:res.events.length,snr:Math.round(res.snr),label}:null;
+ msg.textContent=!res.events.length?(res.snr<10?'No cough detected: recording too quiet or too noisy. Move closer and retry.':'No cough-shaped sounds found. Ask for 3 clear coughs and retry.'):`${res.events.length} cough(s) detected · signal-to-noise ${Math.round(res.snr)} dB${res.clip>0.01?' · clipping detected, hold phone further away':''} · ${label}`;
+ drawAudio();$('#acRes').innerHTML=acousticTable();refreshLive()}
+function acousticTable(){if(!cur.acoustic||!lastAudio)return cur.acoustic?`<p>Acoustic index <b>${cur.acoustic.index.toFixed(2)}</b> · ${esc(cur.acoustic.source)}</p>`:'';const a=lastAudio;
+ return`<p>Acoustic abnormality index <b>${cur.acoustic.index.toFixed(2)}</b> <span class="small">(0 = normal, 1 = very abnormal) · ${esc(cur.acoustic.source)}</span></p>
+ <div class="scroll"><table><thead><tr><th>Cough</th><th class="n">Duration</th><th class="n">Tail energy</th><th class="n">&lt;1 kHz share</th><th class="n">Centroid</th><th class="n">Index</th></tr></thead><tbody>
+ ${a.events.map((e,i)=>`<tr><td>#${i+1}</td><td class="n">${e.dur} ms</td><td class="n">${Math.round(e.tail*100)}%</td><td class="n">${Math.round(e.low*100)}%</td><td class="n">${Math.round(e.centroid)} Hz</td><td class="n">${a.eventIx[i].toFixed(2)}</td></tr>`).join('')}</tbody></table></div>
+ <p class="small">Longer coughs, energy that lingers after the burst (wet/productive), dense low-frequency content and tonal wheeze-like components raise the index. This rule-based v0 is a screening aid, not a diagnosis; it is replaced by the HeAR classifier once trained on labelled camp recordings.</p>`}
+function sizeCanvas(c){const d=devicePixelRatio||1;c.width=Math.max(1,c.clientWidth*d);c.height=Math.max(1,c.clientHeight*d);return c.getContext('2d')}
+function drawAudio(){const wv=$('#wave'),sp=$('#spec');if(!wv||!sp)return;const g=sizeCanvas(wv),W=wv.width,Hh=wv.height;g.fillStyle='#0f0e0d';g.fillRect(0,0,W,Hh);
+ const s=sizeCanvas(sp);s.fillStyle='#0f0e0d';s.fillRect(0,0,sp.width,sp.height);if(!lastAudio)return;const x=lastAudio.x,step=x.length/W;
+ g.strokeStyle='#e7e4df';g.beginPath();for(let i=0;i<W;i++){let mn=1,mx=-1;for(let j=Math.floor(i*step);j<Math.floor((i+1)*step);j++){if(x[j]<mn)mn=x[j];if(x[j]>mx)mx=x[j]}g.moveTo(i,Hh/2-mx*Hh/2);g.lineTo(i,Hh/2-mn*Hh/2)}g.stroke();
+ const sp2=lastAudio.spec,nF=sp2.length,B=128;if(!nF)return;const img=document.createElement('canvas');img.width=nF;img.height=B;const ic=img.getContext('2d'),id=ic.createImageData(nF,B);
+ let mx=-1e9;for(const m of sp2)for(let k=1;k<B;k++)mx=Math.max(mx,Math.log10(m[k]));
+ for(let f=0;f<nF;f++)for(let k=0;k<B;k++){const v=clamp((Math.log10(sp2[f][k]||1e-12)-mx+6)/6,0,1),o=((B-1-k)*nF+f)*4;id.data[o]=255*Math.min(1,v*1.6);id.data[o+1]=255*clamp(v*1.6-0.6,0,1);id.data[o+2]=60*v;id.data[o+3]=255}
+ ic.putImageData(id,0,0);s.imageSmoothingEnabled=true;s.drawImage(img,0,0,sp.width,sp.height);
+ const fx=sp.width/nF;[[g,Hh],[s,sp.height]].forEach(([c,h])=>{c.strokeStyle='#c8371e';c.lineWidth=2*(devicePixelRatio||1);lastAudio.events.forEach(e=>{const sx=e.a*(c===g?W/nF:fx),ex=(e.b-e.a)*(c===g?W/nF:fx);c.strokeRect(sx,2,ex,h-4)})})}
+async function record(){const b=$('#recBtn'),msg=$('#recMsg');
+ if(!navigator.mediaDevices?.getUserMedia){msg.textContent='Microphone not available here. Open the downloaded offline file in Chrome, or upload a recording.';return}
+ let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){msg.textContent='Microphone blocked ('+e.name+'). Open the offline file in Chrome, or upload a recording.';return}
+ const ac=new(window.AudioContext||window.webkitAudioContext)(),src=ac.createMediaStreamSource(stream),pr=ac.createScriptProcessor(4096,1,1),chunks=[];
+ pr.onaudioprocess=ev=>{const d=ev.inputBuffer.getChannelData(0);chunks.push(new Float32Array(d));const wv=$('#wave');if(wv){const g=wv.getContext('2d');if(wv.width<2)sizeCanvas(wv);g.fillStyle='#0f0e0d';g.fillRect(0,0,wv.width,wv.height);g.strokeStyle='#c8371e';g.beginPath();for(let i=0;i<wv.width;i++){const v=d[Math.floor(i*d.length/wv.width)];g.lineTo(i,wv.height/2-v*wv.height/2)}g.stroke()}};
+ src.connect(pr);pr.connect(ac.destination);b.disabled=true;let t=8;msg.textContent='Recording… ask for 3 coughs · '+t+' s';
+ const iv=setInterval(()=>{t--;msg.textContent='Recording… ask for 3 coughs · '+t+' s';if(t<=0){clearInterval(iv);pr.disconnect();src.disconnect();stream.getTracks().forEach(k=>k.stop());
+  const n=chunks.reduce((s,c)=>s+c.length,0),all=new Float32Array(n);let o=0;chunks.forEach(c=>{all.set(c,o);o+=c.length});const sr=ac.sampleRate;ac.close();b.disabled=false;finishAudio(all,sr,'live microphone')}},1000)}
+async function fileAudio(e){const f=e.target.files[0];if(!f)return;const msg=$('#recMsg');msg.textContent='Decoding '+f.name+'…';
+ try{const ac=new(window.AudioContext||window.webkitAudioContext)(),buf=await ac.decodeAudioData(await f.arrayBuffer());const d=buf.getChannelData(0).slice(0,buf.sampleRate*20);ac.close();finishAudio(d,buf.sampleRate,'file: '+f.name)}catch(err){msg.textContent='Could not read that audio file ('+err.message+')'}}
+function synth(wet){const SR=16000,x=new Float32Array(SR*8);let seed=wet?7:3;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647*2-1};
+ for(let i=0;i<x.length;i++)x[i]=rnd()*0.004;
+ [1.0,3.2,5.4].forEach((t,ci)=>{const s0=Math.floor(t*SR),burst=0.05*SR,tail=(wet?0.55:0.18)*SR;let lp=0;
+  for(let i=0;i<burst+tail;i++){const n=rnd();let v;if(i<burst){v=n*0.8*(1-i/burst*0.5)}else{const k=(i-burst)/tail;lp=wet?lp*0.97+n*0.03:lp*0.5+n*0.5;v=(lp*(wet?5:0.6)+(wet?0.12:0.03)*Math.sin(2*Math.PI*(140+ci*8)*i/SR))*Math.exp(-k*(wet?2.2:4.5))*(wet?0.75:0.35)}x[s0+i]+=v}});
+ finishAudio(x,SR,'synthetic '+(wet?'wet':'dry')+' cough sample')}
+
+/* ---------- save / registry ---------- */
+function saveRecord(){const m=$('#saveMsg');if(!cur.name||!cur.age){m.textContent='Add at least name and age in step 1.';return}
+ const r=JSON.parse(JSON.stringify(cur));r.result=score(r);r.synced=false;r.asha={status:r.result.refer?'Pending':'—'};const i=DB.records.findIndex(x=>x.id===r.id);if(i>=0)DB.records[i]=r;else DB.records.push(r);save();
+ m.textContent=`Saved on this device${r.result.refer?' · flagged and queued for the ASHA worklist':''}. ${navigator.onLine?'Will sync when you press Sync.':'Will sync when the network returns.'}`;nav()}
+
+function renderRegistry(){const rs=[...DB.records].sort((a,b)=>b.result.score-a.result.score);
+ $('#view').innerHTML=`<div class="card"><h2>Registry & high-risk flags</h2><p class="small">Every screened worker, highest risk first. Flagged workers flow to the ASHA worklist and then to the Board facility for X-ray.</p>
+ <label style="max-width:340px">Search<input id="q" placeholder="Name, ID, village"></label>
+ <div class="scroll"><table class="stack" id="regT"><thead><tr><th>Worker</th><th>Village</th><th class="n">Exposure</th><th>Spirometry</th><th class="n">Score</th><th>Flag</th><th>Status</th></tr></thead><tbody>${rs.map(regRow).join('')}</tbody></table></div></div>`;
+ $('#q').addEventListener('input',e=>{const q=e.target.value.toLowerCase();$('#regT tbody').innerHTML=rs.filter(r=>(r.name+' '+r.wid+' '+r.village).toLowerCase().includes(q)).map(regRow).join('')})}
+function regRow(r){const sp=spiroEval(r);return`<tr><td><b>${esc(r.name)}</b><br><span class="small">${esc(r.wid||'no ID')} · ${esc(r.age)}${esc(r.sex)}</span></td><td>${esc(r.village)}</td><td class="n">${esc(r.exposure?.years??'—')} yrs</td><td>${sp?esc(sp.pattern)+(sp.fvcPct?` · FVC ${Math.round(sp.fvcPct)}%`:''):'—'}</td><td class="n"><b>${r.result.score}</b></td>
+ <td><span class="pill t-${r.result.tier}">${r.result.tier}</span> ${r.result.tb?'<span class="pill t-TB">TB?</span>':''}</td><td>${r.board?'Board: '+esc(r.board.ilo):esc(r.asha?.status||'—')}${r.synced?'':' <span class="small">· not synced</span>'}</td></tr>`}
+
+/* ---------- ASHA worklist ---------- */
+const ST=['Pending','Contacted','Scheduled at Board','X-ray done'];
+function renderAsha(){const rs=DB.records.filter(r=>r.result.refer).sort((a,b)=>b.result.score-a.result.score);
+ $('#view').innerHTML=`<h2>ASHA worklist</h2><p class="small">What the ASHA app receives: who to visit, why, and what to arrange. ${rs.length} workers referred.</p>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><button class="p" data-act="sync">Sync now</button><button data-act="payload">Show ASHA app payload (JSON)</button></div><div class="msg" id="syncMsg"></div>
+ <div class="tasks">${rs.map(r=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.name)}</b><span><span class="pill t-${r.result.tier}">${r.result.score}</span></span></div>
+ <div class="small">${esc(r.village)} · ${esc(r.phone)}</div>
+ <p style="font-size:14px;margin:8px 0">${esc(nextAction(r.result))}</p>${r.result.why.length?`<p class="small">Why: ${esc(r.result.why.slice(0,3).join('; '))}</p>`:''}
+ <label>Status<select data-asha="${esc(r.id)}">${ST.map(s=>`<option ${r.asha?.status===s?'selected':''}>${s}</option>`).join('')}</select></label></div>`).join('')||'<p>No referrals yet.</p>'}</div>`}
+function payload(){return JSON.stringify(DB.records.filter(r=>r.result.refer).map(r=>({worker_id:r.wid,name:r.name,phone:r.phone,village:r.village,risk_score:r.result.score,tier:r.result.tier,presumptive_tb:r.result.tb,action:nextAction(r.result),status:r.asha?.status,screened_on:r.date})),null,2)}
+async function sync(){const m=$('#syncMsg'),q=DB.records.filter(r=>!r.synced);
+ if(!q.length){m.textContent='Nothing to sync.';return}
+ if(!settings.sync){m.textContent=`${q.length} record(s) waiting. No sync server set (Camp dashboard → Settings). Use “Show ASHA app payload” to copy the data.`;return}
+ if(!navigator.onLine){m.textContent='Offline. Records stay queued on this device.';return}
+ try{const r=await fetch(settings.sync,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)});if(!r.ok)throw new Error('HTTP '+r.status);q.forEach(x=>x.synced=true);save();m.textContent=`Synced ${q.length} record(s).`}catch(e){m.textContent='Sync failed ('+e.message+'). Records stay queued.'}}
+
+/* ---------- Board X-ray ---------- */
+let bSel=null;
+function renderBoard(){const rs=DB.records.filter(r=>r.result.refer);if(!bSel||!rs.find(r=>r.id===bSel))bSel=rs[0]?.id;const r=DB.records.find(x=>x.id===bSel);
+ $('#view').innerHTML=`<div class="grid"><div class="card"><h2>Step 6 · Final confirmation at Board facility</h2>
+ <label>Referred worker<select id="bPick">${rs.map(x=>`<option value="${esc(x.id)}" ${x.id===bSel?'selected':''}>${esc(x.name)} · score ${x.result.score}${x.board?' · done':''}</option>`).join('')}</select></label>
+ ${r?`<h3>Field data (steps 1–3)</h3>${caseSummary(r)}
+ <h3>Chest X-ray</h3><label>Upload X-ray image (stays on this device)<input type="file" accept="image/*" id="xray"></label><img id="xprev" alt="" style="max-width:100%;border-radius:8px;display:none">
+ <div class="row"><label>ILO profusion (radiologist)<select id="ilo">${['0/0','0/1','1/0','1/1','1/2','2/1','2/2','2/3','3/2','3/3','3/+'].map(v=>`<option ${r.board?.ilo===v?'selected':''}>${v}</option>`).join('')}</select></label>
+ <label>Large opacities<select id="lo">${['None','A','B','C'].map(v=>`<option ${r.board?.lo===v?'selected':''}>${v}</option>`).join('')}</select></label>
+ <label>Sputum NAAT<select id="naat">${[['nd','Not done'],['neg','Negative'],['pos','MTB detected']].map(v=>`<option value="${v[0]}" ${r.board?.naat===v[0]?'selected':''}>${v[1]}</option>`).join('')}</select></label></div>
+ <label class="chk"><input type="checkbox" id="tbx" ${r.board?.tbx?'checked':''}>X-ray features suggest TB (cavity, upper-lobe infiltrate)</label>
+ <button class="p" data-act="confirm">Record Board decision</button><div class="note" id="dx">${r.board?'<b>Decision:</b> '+esc(r.board.dx):'Enter the X-ray reading to get the decision.'}</div>
+ <p class="small">AI X-ray reading can plug in here as a second reader; the radiologist's ILO grade stays the decision of record.</p>`:'<p>No referred workers yet.</p>'}</div>
+ <div class="card"><h3>Why triage first</h3><p style="font-size:15px">Only workers flagged at the camp travel to the Board. See the Camp dashboard for how many X-rays this saves.</p></div></div>`;
+ $('#bPick')?.addEventListener('change',e=>{bSel=e.target.value;renderBoard()});
+ $('#xray')?.addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const im=$('#xprev');im.src=URL.createObjectURL(f);im.style.display='block'})}
+function caseSummary(r){const sp=spiroEval(r),e=r.exposure||{},job=JOBS.find(j=>j[0]===e.job);return`<table class="stack"><tbody>
+ <tr><td>Risk</td><td><b>${r.result.score}</b> <span class="pill t-${r.result.tier}">${r.result.tier}</span> ${r.result.tb?'<span class="pill t-TB">Presumptive TB</span>':''}</td></tr>
+ <tr><td>Cough audio</td><td>${r.acoustic?'Index '+(+r.acoustic.index).toFixed(2):'Not done'}</td></tr>
+ <tr><td>Spirometry</td><td>${sp?`${esc(sp.pattern)} · FEV1/FVC ${sp.ratio.toFixed(2)}${sp.fvcPct?` · FVC ${Math.round(sp.fvcPct)}% pred`:''}`:'Not done'}</td></tr>
+ <tr><td>Exposure</td><td>${esc(e.years)} yrs · ${esc(job?job[1]:'')}${e.dry?' · dry drilling':''} · mask ${esc(e.mask)}</td></tr>
+ <tr><td>Symptoms</td><td>mMRC ${esc(r.mmrc)}${r.cough2w?' · cough ≥2 wk':''}${r.wtloss?' · weight loss':''}${r.sweats?' · night sweats':''}</td></tr></tbody></table>`}
+function confirmBoard(){const r=DB.records.find(x=>x.id===bSel);if(!r)return;const ilo=$('#ilo').value,lo=$('#lo').value,naat=$('#naat').value,tbx=$('#tbx').checked,sil=parseInt(ilo)>=1||lo!=='None';
+ let dx;if(sil&&naat==='pos')dx=`Silico-tuberculosis — start TB treatment now (NTEP); certify silicosis (ILO ${ilo}${lo!=='None'?', large opacity '+lo:''})`;
+ else if(sil)dx=`Silicosis consistent (ILO ${ilo}${lo!=='None'?', large opacity '+lo:''}) — recommend certification${tbx&&naat==='nd'?'; send sputum NAAT to rule out TB':''}`;
+ else if(naat==='pos')dx='Pulmonary TB without radiological silicosis — start TB treatment; rescreen for silicosis in 1 year';
+ else if(tbx&&naat==='nd')dx='TB features on X-ray — sputum NAAT required before final decision';
+ else dx=`No radiological silicosis (ILO ${ilo}) — continue wellness programme and annual surveillance`;
+ r.board={ilo,lo,naat,tbx,dx,date:today()};r.asha.status='X-ray done';r.synced=false;save();$('#dx').innerHTML='<b>Decision:</b> '+esc(dx)}
+
+/* ---------- Wellness ---------- */
+const PLAN={
+ Low:[['Prevention at work','Use water spray while drilling; wear an N95 mask, not cloth. काम पर पानी का छिड़काव और N95 मास्क।'],['Rescreen','Come to the next annual camp. हर साल जाँच कराएँ।'],['Stop smoking / bidi','Smoking with silica dust multiplies lung damage. बीड़ी-सिगरेट छोड़ें।']],
+ Borderline:[['Breathing practice, 10 min twice a day','Pursed-lip and belly breathing (timer below). Anulom-vilom pranayama if comfortable. रोज़ दो बार 10 मिनट साँस का अभ्यास।'],['Food','Protein every meal: dal, chana, eggs, milk. Enough food to keep weight steady. हर भोजन में दाल, चना, अंडा या दूध।'],['Reduce dust now','Ask for wet cutting, N95 masks; avoid sweeping dry dust at home. सूखी धूल से बचें।'],['Watch for TB','Cough over 2 weeks, fever, night sweats, weight loss → tell ASHA same day. दो हफ्ते से ज़्यादा खाँसी हो तो तुरंत आशा को बताएँ।'],['Repeat spirometry in 3 months','ASHA will remind you. तीन महीने बाद दोबारा जाँच।']],
+ High:[['Go to the Board facility for X-ray','ASHA will arrange the visit. Carry ID and this report. एक्स-रे के लिए बोर्ड केंद्र जाएँ।'],['Breathing practice daily','Pursed-lip breathing helps breathlessness (timer below). रोज़ साँस का अभ्यास।'],['Vaccines','Ask the PHC about flu and pneumococcal vaccines. फ्लू और निमोनिया के टीके।'],['Stop smoking / bidi completely','बीड़ी-सिगरेट पूरी तरह बंद करें।'],['Avoid further silica exposure','Talk to the ASHA about entitlements and alternative work if silicosis is confirmed. आगे धूल वाले काम से बचें।']]};
+let wTier='Borderline',bTimer=null;
+function renderWell(){$('#view').innerHTML=`<div class="grid"><div class="card"><h2>Wellness programme</h2><p class="small">Generated from the worker's risk tier. English + Hindi, for the ASHA to read out.</p>
+ <div class="steps">${['Low','Borderline','High'].map(t=>`<button data-wt="${t}" aria-current="${t===wTier}">${t} risk</button>`).join('')}</div>
+ <ol>${PLAN[wTier].map(p=>`<li style="margin-bottom:10px"><b>${p[0]}</b><br><span style="font-size:15px">${p[1]}</span></li>`).join('')}</ol>
+ <p class="small">General lung-health advice; the treating doctor's instructions come first.</p></div>
+ <div class="card"><h3>Pursed-lip breathing</h3><p class="small">Breathe in through the nose for 2 counts, out through pursed lips for 4.</p><div class="breath" id="br">Ready</div>
+ <div style="display:flex;gap:10px;justify-content:center"><button class="p" data-act="breath">Start</button><button data-act="breathStop">Stop</button></div><p class="small" id="brc" style="text-align:center"></p></div></div>`}
+function breath(){stopBreath();const b=$('#br');let n=0,ph=0;const tick=()=>{if(!b.isConnected)return stopBreath();if(ph===0){b.textContent='Breathe in';b.style.transitionDuration='2s';b.style.transform='scale(1.25)';ph=1;bTimer=setTimeout(tick,2000)}else{b.textContent='Out slowly…';b.style.transitionDuration='4s';b.style.transform='scale(0.85)';ph=0;n++;$('#brc').textContent=n+' breath'+(n>1?'s':'');bTimer=setTimeout(tick,4000)}};tick()}
+function stopBreath(){clearTimeout(bTimer);bTimer=null;const b=$('#br');if(b){b.textContent='Ready';b.style.transform=''}}
+
+/* ---------- dashboard ---------- */
+function renderDash(){const R=DB.records,n=R.length,c=t=>R.filter(r=>r.result.tier===t).length,ref=R.filter(r=>r.result.refer).length,tb=R.filter(r=>r.result.tb).length,conf=R.filter(r=>r.board&&/Silic/.test(r.board.dx)&&!/No radiological/.test(r.board.dx)).length;
+ const saved=n?Math.round(100*(n-ref)/n):0;
+ $('#view').innerHTML=`<h2>${n?`Triage sent ${ref} of ${n} workers to X-ray — ${saved}% fewer Board visits`:'No workers screened yet'}</h2>
+ <div class="kpis"><div class="kpi"><b>${n}</b>screened at camp</div><div class="kpi"><b>${c('High')}</b>high risk</div><div class="kpi"><b>${c('Borderline')}</b>borderline → wellness</div><div class="kpi"><b>${tb}</b>presumptive TB</div><div class="kpi"><b>${ref}</b>referred for X-ray</div><div class="kpi"><b>${conf}</b>silicosis confirmed at Board</div></div>
+ <div class="grid"><div class="card"><h3>Risk distribution</h3><div class="parts">${['High','Borderline','Low'].map(t=>`<div><span>${t}</span><div class="bar"><span style="width:${n?100*c(t)/n:0}%;background:var(--${t==='High'?'hi':t==='Borderline'?'warn':'ok'})"></span></div><span class="n">${c(t)}</span></div>`).join('')}</div>
+ <h3 style="margin-top:18px">By worksite</h3><div class="scroll"><table><thead><tr><th>Site</th><th class="n">Screened</th><th class="n">Mean score</th><th class="n">Camera dust</th></tr></thead><tbody>${SITES.filter(s=>s.dust!=null).map(s=>{const rs=R.filter(r=>r.exposure?.site===s.id);return`<tr><td>${esc(s.name)}</td><td class="n">${rs.length}</td><td class="n">${rs.length?Math.round(rs.reduce((a,r)=>a+r.result.score,0)/rs.length):'—'}</td><td class="n">${s.dust}</td></tr>`}).join('')}</tbody></table></div></div>
+ <div class="card"><h3>Settings</h3>
+ <label>HeAR server address<input id="sHear" value="${esc(settings.hear)}" placeholder="http://localhost:8000"></label>
+ <label>Sync server address (ASHA / state registry)<input id="sSync" value="${esc(settings.sync)}" placeholder="https://…/api/screenings"></label>
+ <label>Ethnic adjustment for predicted spirometry<input id="sEth" type="number" step="0.01" value="${esc(settings.eth)}"></label>
+ <button class="p" data-act="saveSet">Save settings</button> <button data-act="clearDemo">Clear sample records</button> <button data-act="reseed">Reload sample records</button><div class="msg" id="setMsg"></div></div></div>`}
+
+/* ---------- modal ---------- */
+function modal(html){const m=$('#modal');m.hidden=false;m.innerHTML=`<div style="position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:9"><div class="card" style="max-width:720px;width:100%"><div style="display:flex;justify-content:space-between;gap:10px"><h3>ASHA app payload</h3><button data-act="close">Close</button></div>${html}</div></div>`}
+
+/* ---------- render + events ---------- */
+function render(){stopBreath();if(tab==='screen')renderScreen();else if(tab==='registry')renderRegistry();else if(tab==='asha')renderAsha();else if(tab==='board')renderBoard();else if(tab==='well')renderWell();else renderDash()}
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.tab)return go(t.dataset.tab);
+ if(t.dataset.step){step=+t.dataset.step;return renderScreen()}
+ if(t.dataset.wt){wTier=t.dataset.wt;return renderWell()}
+ const a=t.dataset.act;
+ if(a==='next'){step=Math.min(5,step+1);renderScreen()}else if(a==='prev'){step=Math.max(0,step-1);renderScreen()}
+ else if(a==='rec')record();else if(a==='synth')synth(t.dataset.wet==='1');
+ else if(a==='bt'){const m=$('#btMsg');if(!navigator.bluetooth){m.textContent='Web Bluetooth is not available here (use Chrome on Android or desktop with the offline file). Enter readings from the device screen.';return}
+  try{const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true});m.textContent=`Paired with ${d.name||'device'}. Reading import needs the device maker's data format; until then, type FEV1 and FVC from its screen.`}catch(err){m.textContent='Pairing cancelled ('+err.message+')'}}
+ else if(a==='saveRec')saveRecord();else if(a==='newRec'){cur=blank();lastAudio=null;step=0;renderScreen()}
+ else if(a==='sync')sync();else if(a==='payload')modal(`<p class="small">Copy this into the ASHA app or the state registry.</p><pre id="pl">${esc(payload())}</pre><button data-act="copy">Copy</button> <span class="small" id="cpm"></span>`);
+ else if(a==='copy'){try{await navigator.clipboard.writeText(payload());$('#cpm').textContent='Copied.'}catch(err){$('#cpm').textContent='Copy blocked — select the text above.'}}
+ else if(a==='close'){$('#modal').hidden=true}
+ else if(a==='confirm')confirmBoard();else if(a==='breath')breath();else if(a==='breathStop')stopBreath();
+ else if(a==='saveSet'){settings={hear:$('#sHear').value.trim(),sync:$('#sSync').value.trim(),eth:+$('#sEth').value||0.9};LS.set('silico_set_v1',settings);DB.records.forEach(r=>r.result=score(r));save();$('#setMsg').textContent='Saved. Scores recalculated.'}
+ else if(a==='clearDemo'){DB.records=DB.records.filter(r=>!r.demo);save();nav();renderDash()}
+ else if(a==='reseed'){DB.records=DB.records.filter(r=>!r.demo).concat(seed());save();nav();renderDash()}});
+function setVal(e){const t=e.target;if(t.dataset.asha){const r=DB.records.find(x=>x.id===t.dataset.asha);if(r){r.asha.status=t.value;r.synced=false;save()}return}
+ const k=t.dataset.k;if(!k)return;let v=t.type==='checkbox'?t.checked:t.type==='number'?(t.value===''?null:parseFloat(t.value)):t.value;
+ if(k==='mmrc'||k==='spiro.blows')v=+v;const ps=k.split('.');let o=cur;for(let i=0;i<ps.length-1;i++)o=o[ps[i]];o[ps[ps.length-1]]=v;refreshLive()}
+document.addEventListener('input',setVal);document.addEventListener('change',setVal);
+const ro=new ResizeObserver(()=>{if(tab==='screen'&&step===2)drawAudio()});ro.observe(document.body);
+nav();paintNet();render();
+}
+</script>
+</body>
+</html>

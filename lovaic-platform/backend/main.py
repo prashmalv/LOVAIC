@@ -771,6 +771,121 @@ def silicosis_dashboard():
     return silicosis.dashboard()
 
 
+# --- SilicoScreen field-camp triage (6-step pipeline) --------------------------
+
+@app.get("/api/silicosis/field/meta")
+def field_meta():
+    from app import silico_field
+    return silico_field.meta()
+
+
+@app.post("/api/silicosis/field/score")
+async def field_score(request: Request):
+    """Live risk score for a record being entered (nothing is saved)."""
+    from app import silico_field
+    r = await request.json()
+    sp = silico_field.spiro_eval(r)
+    return {"result": silico_field.score(r), "spiro": sp, "predicted": silico_field.predicted(r),
+            "history": [{"id": x["id"], "date": x.get("date"), "name": x.get("name"), "score": x["result"]["score"],
+                         "tier": x["result"]["tier"]} for x in silico_field.history(r, silico_field.records())]}
+
+
+@app.get("/api/silicosis/field/records")
+def field_records():
+    from app import silico_field
+    return {"records": silico_field.records()}
+
+
+@app.post("/api/silicosis/field/records")
+async def field_save(request: Request):
+    from app import silico_field
+    return silico_field.upsert(await request.json())
+
+
+@app.post("/api/silicosis/field/sync")
+async def field_sync(request: Request):
+    """Batch upload from the SilicoScreen offline field app (same record format)."""
+    from app import silico_field
+    body = await request.json()
+    return silico_field.sync(body if isinstance(body, list) else body.get("records", []))
+
+
+@app.post("/api/silicosis/field/asha")
+async def field_asha(request: Request):
+    from fastapi import HTTPException
+    from app import silico_field
+    b = await request.json()
+    r = silico_field.set_asha(str(b.get("id", "")), str(b.get("status", "")))
+    if not r:
+        raise HTTPException(400, "unknown record or status")
+    return r
+
+
+@app.get("/api/silicosis/field/asha-payload")
+def field_asha_payload():
+    from app import silico_field
+    return silico_field.asha_payload()
+
+
+@app.post("/api/silicosis/field/board")
+async def field_board(
+    id: str = Form(...),
+    ilo: str = Form("0/0"),
+    lo: str = Form("None"),
+    naat: str = Form("nd"),
+    tbx: bool = Form(False),
+    file: UploadFile | None = File(None),
+):
+    """Step 6: radiologist reading (+ optional X-ray → LOVAIC X-ray AI second reader)."""
+    from fastapi import HTTPException
+    from app import silico_field, silicosis
+    rec = next((r for r in silico_field.records() if r["id"] == id), None)
+    if not rec:
+        raise HTTPException(404, "record not found")
+    ai = None
+    if file is not None:
+        raw = await file.read()
+        if raw:
+            if len(raw) > 15 * 1024 * 1024:
+                raise HTTPException(413, "image too large")
+            try:
+                ai = silicosis.analyze_xray(raw, silico_field.xray_clinical(rec), "Jodhpur", None)
+            except Exception as e:  # noqa: BLE001
+                raise HTTPException(400, f"could not analyse X-ray: {e}")
+            if ai.get("status") != "ok":
+                ai = None
+    ilo = ilo if ilo in {"0/0", "0/1", "1/0", "1/1", "1/2", "2/1", "2/2", "2/3", "3/2", "3/3", "3/+"} else "0/0"
+    lo = lo if lo in {"None", "A", "B", "C"} else "None"
+    naat = naat if naat in {"nd", "neg", "pos"} else "nd"
+    r = silico_field.board_decision(id, ilo, lo, naat, tbx, ai)
+    return {"record": r, "xray_ai": ai}
+
+
+@app.get("/api/silicosis/field/dashboard")
+def field_dashboard():
+    from app import silico_field
+    return silico_field.dashboard()
+
+
+@app.post("/api/silicosis/field/demo")
+async def field_demo(request: Request):
+    from app import silico_field
+    act = (await request.json()).get("action")
+    if act == "clear":
+        return {"removed": silico_field.clear_demo()}
+    if act == "reseed":
+        return {"records": silico_field.reseed()}
+    return {"error": "unknown action"}
+
+
+@app.post("/api/silicosis/field/hear")
+async def field_hear(request: Request):
+    """Cough clips (2 s, 16 kHz) → Google HeAR embeddings + classifier, if configured."""
+    from app import silico_field
+    b = await request.json()
+    return silico_field.hear_predict(b.get("clips") or [])
+
+
 @app.get("/api/silicosis/image/{rid}")
 def silicosis_image(rid: str):
     from fastapi import HTTPException
