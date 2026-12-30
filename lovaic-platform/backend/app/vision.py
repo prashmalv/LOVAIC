@@ -41,20 +41,23 @@ import os
 _MODELS: dict[str, Any] = {}
 
 _MODEL_FILES = {
-    # YOLO11s: best of v8n / 11n / 26n / 11s / 26s on our crowd & Indian-traffic
-    # samples (more people and vehicles found, still ~50 ms on CPU).
-    "coco": os.getenv("LOVAIC_MODEL_COCO", "yolo11s.pt"),
+    # YOLO26s — Ultralytics' newest family (NMS-free capable, edge-optimised).
+    # On our samples it matches YOLO11s at the same ~50 ms CPU speed.
+    "coco": os.getenv("LOVAIC_MODEL_COCO", "yolo26s.pt"),
     # Open Images V7 gives real waste/PPE vocabulary (Plastic bag, Tin can, Helmet…)
     "oiv7": os.getenv("LOVAIC_MODEL_OIV7", "yolov8n-oiv7.pt"),
     # Instance segmentation: pixel-level masks (not just boxes) — LOVAIC's edge.
-    "seg": os.getenv("LOVAIC_MODEL_SEG", "yolo11s-seg.pt"),
+    "seg": os.getenv("LOVAIC_MODEL_SEG", "yolo26s-seg.pt"),
+    # YOLOE-26: open-vocabulary YOLO26 (text prompts). Finds helmets that the
+    # Open Images V7 model never detected on our site photos.
+    "ppe": os.getenv("LOVAIC_MODEL_PPE", "yoloe-26s-seg.pt"),
     "custom": os.getenv("LOVAIC_MODEL_CUSTOM", ""),
 }
 
 # Which model each detection mode prefers; falls back to COCO if it can't load.
 MODE_MODEL = {
     "garbage": "oiv7",   # plastic / litter vocabulary
-    "ppe": "oiv7",       # helmet / safety gear vocabulary
+    "ppe": "ppe",        # YOLOE-26 prompted for person / helmet / safety vest
     "traffic": "coco",
     "queue": "coco",
     "safety": "coco",
@@ -74,12 +77,21 @@ GROUND_MODES: dict[str, dict[str, float]] = {
 # tiling) live in lovaic_engine.ground_pipeline.
 
 
+YOLOE_CLASSES = {"ppe": ["person", "helmet", "safety vest"]}
+
+
 def _load(model_key: str):
     from ultralytics import YOLO
 
     name = _MODEL_FILES.get(model_key) or ""
     if not name:
         raise ValueError(f"no weight configured for '{model_key}'")
+    if name.startswith("yoloe"):
+        from ultralytics import YOLOE
+
+        m = YOLOE(name)
+        m.set_classes(YOLOE_CLASSES.get(model_key, ["person"]))
+        return m
     return YOLO(name)
 
 

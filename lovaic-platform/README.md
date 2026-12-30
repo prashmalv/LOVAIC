@@ -178,6 +178,20 @@ python backend/tools/export_engine.py backend/models/engine
 Env: `LOVAIC_ENGINE` (lovaic|yolo), `LOVAIC_THREADS` (ONNX CPU threads), `LOVAIC_GROUND_WARMUP=0`
 to load Ground lazily, `LOVAIC_ENGINE_DIR` (ONNX location).
 
+## LOVAIC Agent (agentic layer)
+
+`backend/app/agent.py`, `POST /api/agent/inspect`, the "🤖 LOVAIC Agent" tab in every module.
+Each inspection runs an auditable loop on top of whichever engine is selected:
+perceive → verify (gear must sit on a person; CLIP second opinion vs look-alikes) →
+cross-check (the other engine's count) → decide (verified detections only) → act (incident
+routed to the right department with an SLA and evidence frame) → explain (optional, LOVAIC
+SLM) → learn (disagreements go to a review queue: future training data for LOVAIC's own
+model). No external LLM is called.
+
+The compatibility engine is Ultralytics YOLO26 (`yolo26s`, `yolo26s-seg`) with YOLOE-26
+(open-vocabulary) for PPE. YOLOE text prompts need Ultralytics' CLIP fork (in
+requirements; the Docker image installs `git` for it).
+
 ## Console sign-in
 
 The portals need an email + password, checked by the backend (`backend/app/auth.py`, salted

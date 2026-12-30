@@ -113,6 +113,49 @@ def auth_verify(token: str = ""):
     return {"ok": bool(p), **(p or {})}
 
 
+# --- LOVAIC Agent (perceive → verify → cross-check → decide → act → learn) -------
+
+@app.post("/api/agent/inspect")
+async def agent_inspect(
+    file: UploadFile = File(...),
+    mode: str = Form("general"),
+    engine: str = Form(""),
+    explain: bool = Form(False),
+    camera: str = Form("Uploaded frame"),
+):
+    from fastapi import HTTPException
+    from app import agent
+    if mode not in VALID_MODES:
+        mode = "general"
+    raw = await file.read()
+    if len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(413, "image too large")
+    return agent.inspect(raw, mode=mode, engine=engine or None, explain=explain, camera=camera[:80])
+
+
+@app.get("/api/agent/incidents")
+def agent_incidents():
+    from app import agent
+    return {"incidents": agent.incidents()}
+
+
+@app.get("/api/agent/review-queue")
+def agent_review():
+    from app import agent
+    return agent.review_queue()
+
+
+@app.get("/api/agent/evidence/{iid}")
+def agent_evidence(iid: str):
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+    from app import agent
+    p = agent.evidence_path(iid)
+    if not p:
+        raise HTTPException(404, "not found")
+    return FileResponse(p, media_type="image/jpeg")
+
+
 @app.get("/api/engine")
 def engine_info():
     """The LOVAIC model family, licences and load status (+ the YOLO backup)."""

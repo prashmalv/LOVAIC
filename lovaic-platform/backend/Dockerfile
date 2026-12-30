@@ -19,7 +19,7 @@ WORKDIR /app
 
 # OpenCV + video (ffmpeg) runtime deps for detection & stream ingestion
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libgl1 libglib2.0-0 ffmpeg curl unzip ca-certificates \
+        libgl1 libglib2.0-0 ffmpeg curl unzip ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 
 # Deno = JS runtime yt-dlp uses to solve YouTube's player/nsig challenge
@@ -61,9 +61,9 @@ RUN python -c "from transformers import AutoImageProcessor, AutoModel; \
 m='facebook/dinov2-small'; AutoImageProcessor.from_pretrained(m); AutoModel.from_pretrained(m)" \
     || echo "DINOv2 pre-download skipped (will download on first use)"
 
-# Compatibility engine weights (YOLO11s + seg, YOLOv8n Open Images) baked in so the
+# Compatibility engine weights (YOLO26s + seg, YOLOE-26 open-vocab, YOLOv8n Open Images) baked in so the
 # switch is instant during a demo.
-RUN python -c "from ultralytics import YOLO; [YOLO(w) for w in ('yolo11s.pt', 'yolo11s-seg.pt', 'yolov8n-oiv7.pt')]" \
+RUN python -c "from ultralytics import YOLO, YOLOE; [YOLO(w) for w in ('yolo26s.pt', 'yolo26s-seg.pt', 'yolov8n-oiv7.pt')]; YOLOE('yoloe-26s-seg.pt').set_classes(['person', 'helmet'])" \
     || echo "compatibility weights pre-download skipped (will download on first use)"
 
 COPY . .

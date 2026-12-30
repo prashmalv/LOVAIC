@@ -35,3 +35,4 @@ backend/datasets/*/
 .DS_Store
 backend/storage/agri/
 backend/storage/silicosis/
+backend/storage/agent/

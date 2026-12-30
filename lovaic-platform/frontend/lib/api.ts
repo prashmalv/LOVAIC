@@ -834,3 +834,43 @@ export async function fieldBoard(form: {
   if (form.file) fd.append("file", form.file, "xray.jpg");
   return fjson("/api/silicosis/field/board", { method: "POST", body: fd });
 }
+
+// --- LOVAIC Agent (perceive → verify → cross-check → decide → act → learn) ----
+
+export interface AgentStep { step: string; icon: string; ms: number; text: string }
+export interface AgentIncident {
+  id: string; ts: string; camera: string; mode: string; severity: string; headline: string;
+  department: string; sla: string; actions: string[]; confidence: number; engine: string; status: string; note?: string | null;
+}
+export interface AgentResult {
+  mode: string; engine: string; trace: AgentStep[]; incident: AgentIncident | null; note: string | null;
+  confidence: number; metric: { name: string; raw: number; verified: number; other_engine: number | null };
+  headline: string; severity: string; annotated_image: string; latency_ms: number;
+}
+
+export async function agentInspect(file: File | Blob, mode: DetectMode, opts: { explain?: boolean; camera?: string } = {}): Promise<AgentResult> {
+  const fd = new FormData();
+  fd.append("file", file, "frame.jpg");
+  fd.append("mode", mode);
+  const eng = getEngine();
+  if (eng !== "lovaic") fd.append("engine", "compat");
+  if (opts.explain) fd.append("explain", "true");
+  if (opts.camera) fd.append("camera", opts.camera);
+  const res = await fetch(`${API_BASE}/api/agent/inspect`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error(`Agent failed (${res.status})`);
+  return res.json();
+}
+
+export async function agentIncidents(): Promise<AgentIncident[]> {
+  const res = await fetch(`${API_BASE}/api/agent/incidents`);
+  if (!res.ok) throw new Error("incidents failed");
+  return (await res.json()).incidents;
+}
+
+export async function agentReviewQueue(): Promise<{ total: number }> {
+  const res = await fetch(`${API_BASE}/api/agent/review-queue`);
+  if (!res.ok) throw new Error("review queue failed");
+  return res.json();
+}
+
+export const agentEvidenceUrl = (id: string) => `${API_BASE}/api/agent/evidence/${encodeURIComponent(id)}`;
